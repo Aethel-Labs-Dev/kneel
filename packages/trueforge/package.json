@@ -28,6 +28,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
+    "test:keel-route": "node --import tsx --test ../trueforge-core/tests/core/mcp/keel/route.test.mjs",
     "build:frontend-assets": "node scripts/copy-frontend.mjs",
     "build:gen:local-sandbox": "node scripts/generate-local-sandbox-scripts.mjs",
     "build:gen:watch": "node --watch-path=catalog/model-catalog.yaml --watch-path=catalog/mcp-catalog.yaml --watch-path=catalog/skill-catalog.yaml --watch-path=catalog/sandbox-catalog.yaml --watch-path=src/sandbox/local/scripts scripts/generate-dev.mjs",
