@@ -1,6 +1,6 @@
-import { BrandLogo } from '@truefoundry/trueforge-ui';
 import { buildLoginHref } from './authFetch';
 import './authScreens.css';
+import mark from './keel.svg';
 
 /**
  * Pre-auth welcome gate. Rendered when the session probe (`/me`) is unauthenticated
@@ -10,8 +10,8 @@ export function GetStartedScreen() {
   return (
     <main className="auth-screen">
       <div className="auth-screen-card">
-        <BrandLogo className="auth-screen-logo" />
-        <h1 className="auth-screen-title">Welcome to TrueForge</h1>
+        <img src={mark} alt="" className="auth-screen-logo" />
+        <h1 className="auth-screen-title">Keel</h1>
         <button
           type="button"
           className="auth-screen-button"
@@ -19,7 +19,7 @@ export function GetStartedScreen() {
             window.location.assign(buildLoginHref());
           }}
         >
-          Let&apos;s Get Started
+          Sign in to your workspace
         </button>
       </div>
     </main>

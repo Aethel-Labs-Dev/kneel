@@ -24,6 +24,7 @@ import { createAuthAwareFetch } from './authFetch';
 import { probeSession, type SessionState } from './authSession';
 import { parseAuthErrorReason, shouldShowAuthErrorScreen, stripAuthErrorSearch } from './authStatusSearch';
 import { GetStartedScreen } from './GetStartedScreen';
+import keelMark from './keel.svg';
 import { LogoutButton } from './LogoutButton';
 import { NewAgentWelcomeScreen } from './NewAgentWelcomeScreen';
 import { API_BASE_URL, uiRouterBasename } from './publicPath';
@@ -93,12 +94,13 @@ const authAwareFetch = SENTRY_DSN ? withSentryRootSpan(createAuthAwareFetch()) :
 const bootClient = createTrueForgeClient({ baseUrl: API_BASE_URL, fetch: authAwareFetch });
 const routerBasename = uiRouterBasename();
 
-/** Host brand: solid indigo-500 in light; gradient fill in dark (see `index.css`). */
+/** Keel action colors */
 const appTheme: ThemeConfig = {
-  className: 'harness-primary-gradient',
+  className: 'keel',
+  brand: { mode: 'icon-title', name: 'Keel', icon: keelMark },
   tokens: {
-    primaryButtonBg: '#6366F1',
-    primaryButtonHover: '#3d2dd4',
+    primaryButtonBg: '#12604f',
+    primaryButtonHover: '#094638',
   },
 };
 
