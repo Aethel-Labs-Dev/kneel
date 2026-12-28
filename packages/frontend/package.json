@@ -12,7 +12,7 @@
   "scripts": {
     "ui:build": "pnpm --filter @truefoundry/trueforge-ui build",
     "predev": "pnpm run ui:build",
-    "dev": "trap 'exit 0' INT TERM; vite",
+    "dev": "vite",
     "dev:no-watch": "pnpm run dev",
     "prebuild": "pnpm run ui:build",
     "build": "tsc --noEmit && vite build",
