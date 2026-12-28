@@ -41,6 +41,24 @@ describe('turn model name', () => {
     },
   };
 
+  it('Keel F10: replaying a failed turn does not duplicate its rows', () => {
+    const message = modelMessage({ id: 'm1', threadId: 'main', second: 1 });
+    const done: SessionEventItem = {
+      turnId: 't1',
+      event: {
+        type: 'turn.done',
+        id: 'end',
+        createdAt: at(2),
+        state: { status: 'error', message: 'Provider timed out', completedAt: at(2) },
+      },
+    };
+    const items = [created, message, done];
+    const views = buildSessionTurnViews([...items, ...items]);
+    assert.equal(views.length, 1);
+    assert.equal(views[0]?.events.length, 1);
+    assert.equal(views[0]?.done?.state.status, 'error');
+  });
+
   it('uses the last root-thread model and ignores sub-agent threads', () => {
     const turns = buildSessionTurnViews([
       created,

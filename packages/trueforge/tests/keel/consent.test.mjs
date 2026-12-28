@@ -107,3 +107,28 @@ test('manual check only reads the ledger, unknown never enables retry', async t 
   assert.equal(op.current().execution, 'confirmed');
   assert.deepEqual(op.counts(), { attempts: 1, effects: 1 });
 });
+
+test('missing or mismatched receipts are never positive evidence', async t => {
+  const op = await setup(t);
+  op.db.decide(op.context, op.id, 'approved', op.current().digest);
+  const calls = [];
+  const timeout = async name => {
+    calls.push(name);
+    throw new Error('Timed out awaiting external response');
+  };
+  await op.db.dispatch(op.context, op.id, op.input, timeout);
+  for (const response of [
+    { status: 'not_found' },
+    { status: 'confirmed', draft: { ...op.input, action_id: 'different' } },
+    { status: 'confirmed', draft: { ...op.input, action_id: op.id, content: 'different' } },
+  ]) {
+    const result = await op.db.check(op.context, op.id, async name => {
+      calls.push(name);
+      return response;
+    });
+    assert.equal(result.execution, 'unknown');
+  }
+  assert.deepEqual(calls, ['create_draft', 'lookup_action', 'lookup_action', 'lookup_action']);
+  assert.throws(() => op.db.get(op.context, 'absent'), /No evidence/);
+  assert.equal(op.counts().attempts, 0);
+});

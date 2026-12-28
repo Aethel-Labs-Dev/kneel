@@ -49,6 +49,7 @@ export type SessionTurnView = {
 };
 
 type TurnGroup = {
+  eventIds: Set<string>;
   created?: TurnCreatedEvent;
   done?: TurnDoneEvent;
   events: TurnEvent[];
@@ -239,13 +240,14 @@ export function buildSessionTurnViews(itemsAsc: SessionEventItem[]): SessionTurn
 
   for (const item of itemsAsc) {
     const { turnId, event } = item;
-    const group = groupsByTurnId.get(turnId) ?? { events: [] };
+    const group = groupsByTurnId.get(turnId) ?? { events: [], eventIds: new Set<string>() };
 
     if (event.type === 'turn.created') {
       group.created = event;
     } else if (event.type === 'turn.done') {
       group.done = event;
-    } else {
+    } else if (!group.eventIds.has(event.id)) {
+      group.eventIds.add(event.id);
       group.events.push(event);
     }
     groupsByTurnId.set(turnId, group);

@@ -81,6 +81,46 @@ describe('TurnHandle.stream()', () => {
     expect(stored?.state.status).toBe('done');
   });
 
+  it('Keel F10: provider timeout terminates once and a new turn can run', async () => {
+    const { session } = await createSession();
+    const first = await session.createTurn({
+      turn_id: mintTestTurnId(),
+      active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
+      input: [{ type: EventType.USER_MESSAGE, content: 'draft release notes' }],
+      previous_turn_id: 'none',
+      abortController: new AbortController(),
+      resolver: makeTestResolver({
+        llmCreate: () => {
+          throw new DOMException('Fixture provider timed out', 'TimeoutError');
+        },
+      }),
+    });
+    const terminalIds: string[] = [];
+    for await (const event of first.stream()) {
+      if (event.type === EventType.TURN_DONE) {
+        terminalIds.push(event.id);
+      }
+    }
+    expect(first.state.status).toBe('error');
+    expect(terminalIds).toHaveLength(1);
+    const persisted = await first.listEvents({ limit: 50 });
+    expect(persisted.data.filter(event => event.type === EventType.TURN_DONE).map(event => event.id)).toEqual(
+      terminalIds,
+    );
+    const next = await session.createTurn({
+      turn_id: mintTestTurnId(),
+      active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
+      input: [{ type: EventType.USER_MESSAGE, content: 'start another task' }],
+      previous_turn_id: 'auto',
+      abortController: new AbortController(),
+      resolver: makeTestResolver(),
+    });
+    for await (const event of next.stream()) {
+      void event;
+    }
+    expect(next.state.status).toBe('done');
+  });
+
   it('persists final turn usage from orchestrator metrics', async () => {
     const { session } = await createSession();
     const turn = await session.createTurn({
