@@ -80,7 +80,9 @@ export class Actions {
   }
   get(context: Scope, id: string) {
     const action = this.list(context).find(entry => entry.action_id === id);
-    if (!action) throw new Error('No evidence for this action');
+    if (!action) {
+      throw new Error('No evidence for this action');
+    }
     return action;
   }
   decide(context: Scope, id: string, choice: 'approved' | 'rejected', expectedDigest: string) {
@@ -93,7 +95,9 @@ export class Actions {
     AND authorization='pending' AND execution='not_started' AND expires>@now`,
       )
       .run({ ...scope.parse(context), id, expectedDigest, decision, now: this.clock() });
-    if (!result.changes) throw new Error('Stale or unauthorized decision');
+    if (!result.changes) {
+      throw new Error('Stale or unauthorized decision');
+    }
   }
   private async observe(action: Action, send: Send, lookup: boolean) {
     const id = action.action_id;
@@ -136,13 +140,17 @@ export class Actions {
      WHERE action_id=? AND authorization='approved' AND execution='not_started' AND expires>? AND digest=? AND args=?`,
       )
       .run(id, this.clock(), digest(args), args);
-    if (!result.changes) throw new Error('Action cannot be claimed');
+    if (!result.changes) {
+      throw new Error('Action cannot be claimed');
+    }
     await this.observe(action, send, false);
     return this.get(context, id);
   }
   async check(context: Scope, id: string, send: Send) {
     const action = this.get(context, id);
-    if (action.execution === 'unknown') await this.observe(action, send, true);
+    if (action.execution === 'unknown') {
+      await this.observe(action, send, true);
+    }
     return this.get(context, id);
   }
   // Call once during exclusive process startup, before accepting work.

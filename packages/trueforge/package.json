@@ -30,6 +30,8 @@
   "scripts": {
     "test:keel-recovery": "node --import tsx --test tests/keel/recovery.test.mjs",
     "typecheck:keel": "tsc -p tests/keel/tsconfig.json",
+    "test:keel-consent": "node --import tsx --test tests/keel/consent.test.mjs",
+    "demo:keel": "node --import tsx tests/keel/demo.mjs",
     "test:keel-route": "node --import tsx --test ../trueforge-core/tests/core/mcp/keel/route.test.mjs",
     "build:frontend-assets": "node scripts/copy-frontend.mjs",
     "build:gen:local-sandbox": "node scripts/generate-local-sandbox-scripts.mjs",
