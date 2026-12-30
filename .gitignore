@@ -1,0 +1,8 @@
+/trueforge/
+/staged/
+node_modules/
+
+/trueforge-baseline/
+/*.log
+/.keel-local/
+.gstack/

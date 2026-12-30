@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kneel | Session review</title><link rel="stylesheet" href="kneel.css"></head>
+<body class="preview">
+<nav aria-label="Sessions"><strong><img src="kneel.svg" alt="" width="34">Kneel</strong>
+<small>RECENT SESSIONS</small>
+<button aria-pressed="true">Release notes</button>
+<button aria-pressed="false">Dependency audit</button>
+<button aria-pressed="false">Restore test results</button></nav>
+<main><header>Session review <small>OFFLINE DEMO</small></header>
+<article aria-live="polite"><small id="identifier"></small><h1></h1><blockquote></blockquote>
+<strong style="padding:0;font-size:17px"><img src="kneel.svg" width="23" alt="">Kneel</strong>
+<p id="answer"></p>
+<section><b id="status"></b><pre></pre><div id="actions"></div></section>
+</article></main>
+<aside><header>Execution log<button id="reset">Reset demo</button></header><ol></ol></aside>
+<script>
+const sessions=[
+['Prepare release notes','Summarise the latest changes and save the draft in the docs folder.','I reviewed 12 commits and grouped the changes into fixes and improvements. Saving the draft will create one file.','Approval required','create_file\n  docs/release-notes.md\n  1 new file · 38 lines',['Session started','Read commit history','Draft prepared','Waiting for approval']],
+['Audit dependencies','Check the lockfile for outdated dependencies. Do not change any files.','Three dependencies have updates available. The audit finished without modifying the workspace.','Read only','126 packages checked\n  2 minor updates\n  1 patch update',['Session started','Read lockfile','Compared versions','Audit completed']],
+['Restore test results','Recover the interrupted test run and check whether the results were saved.','The connection dropped after the upload began. I need to check the action record before trying again.','Outcome unknown','upload_results\n  test-results.json\n  action #402',['Session started','Tests completed','Upload requested','Connection lost']]
+];
+const get=s=>document.querySelector(s), buttons=[...document.querySelectorAll('nav button')];
+let current=0, decisions={};
+function render(i){
+current=i;
+buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+const [title,request,response,state,payload,events]=sessions[i],decision=decisions[i];
+get('#identifier').textContent='SESSION / 00'+(i+1);
+get('h1').textContent=title; get('blockquote').textContent=request;
+get('#answer').textContent=decision?.message||response;
+get('#status').textContent=decision?.label||state;get('pre').textContent=payload;
+get('#actions').replaceChildren();
+function action(name,label,message,primary){
+const b=document.createElement('button');b.textContent=name;
+if(primary)b.className='primary';
+b.style.margin='4px 8px 0 0';
+b.onclick=()=>{decisions[i]={label,message};render(i)};get('#actions').append(b)
+}
+if(!decision && i===0){
+action('Approve once','Approved once','Demo complete. The simulated write was recorded once. No real file was created.',true);
+action('Reject','Rejected','The draft remains unsaved. No write was attempted.');
+}
+if(!decision && i===2)action('Check action record','Upload confirmed','The simulated record confirms that the upload completed. No retry was needed.',true);
+get('ol').replaceChildren();
+[...events,...(decision?[decision.label]:[])].forEach((event,n)=>{
+const li=document.createElement('li'),time=document.createElement('time');
+li.textContent=event;time.textContent='10:42:'+['02','04','09','12','27'][n];li.append(time);get('ol').append(li)
+})
+}
+buttons.forEach((b,i)=>b.onclick=()=>render(i));get('#reset').onclick=()=>{decisions={};render(current)};render(0)
+</script></body></html>
