@@ -44,6 +44,7 @@ import {
   toStatus,
   toolResultIndicatesError,
 } from '../utils/toolCallParsing.js';
+import { findUnifiedDiff } from '../utils/unifiedDiff.js';
 import { useRegisterApprovalExpand } from './approvalFocus.js';
 import { AssistantLeafPartContainer } from './AssistantLeafPartContainer.js';
 import { CodeModeGroupContainer } from './CodeModeGroupContainer.js';
@@ -159,10 +160,17 @@ function ToolApprovalSlot({ part }: { part: ToolCallMessagePartProps }) {
 function RequestResponseSlots({
   request,
   response,
+  diff,
 }: {
   request: { value: string; isJson: boolean };
   response: { data: string; isJson: boolean };
+  diff?: string | undefined;
 }) {
+  const rawResponse =
+    response.data && response.data !== diff ? (
+      <ToolCallContentBlockContainer title="Response" content={response.data} isJson={response.isJson} resizable />
+    ) : undefined;
+
   return {
     requestSlot: request.value ? (
       <ToolCallContentBlockContainer
@@ -174,9 +182,14 @@ function RequestResponseSlots({
     ) : response.data ? (
       <ToolCallContentBlockContainer title="Request" content="{}" isJson maxHeight="10.5rem" />
     ) : undefined,
-    responseSlot: response.data ? (
-      <ToolCallContentBlockContainer title="Response" content={response.data} isJson={response.isJson} resizable />
-    ) : undefined,
+    responseSlot: diff ? (
+      <div className="flex min-w-0 flex-col gap-2">
+        <ToolCallContentBlockContainer title="Diff" content={diff} isDiff />
+        {rawResponse}
+      </div>
+    ) : (
+      rawResponse
+    ),
   };
 }
 
@@ -202,6 +215,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
 
   const durationText = elapsedMs === undefined ? undefined : formatDuration(elapsedMs);
   const status = part.isError === true || toolResultIndicatesError(part.result) ? 'error' : toStatus(part.status?.type);
+  const canShowDiff = status !== 'running' && !showApproval && !rejected;
   const onToggle = () => setExpanded(prev => !prev);
   const expandSubAgent = useCallback(() => setExpanded(true), []);
   useRegisterApprovalExpand(isSubAgent ? part.toolCallId : '', expandSubAgent);
@@ -291,6 +305,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
   if (isSandbox) {
     const { command, intent, argsJson } = parseSandboxArgs(part.argsText);
     const { exitCode, resultText, resultJson } = parseSandboxResult(resultString);
+    const diff = canShowDiff ? findUnifiedDiff(resultText) : undefined;
     // A live message keeps the time its model request began, so any live time would also count the
     // model's writing time. Saved messages are stamped after that, so only replay shows a time.
     // A denied call never ran, so it has no time to show.
@@ -311,6 +326,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
         argsJson={argsJson}
         resultText={resultText}
         resultJson={resultJson}
+        diffSlot={diff ? <ToolCallContentBlockContainer title="Diff" content={diff} isDiff /> : undefined}
         approvalSlot={showApproval ? <ToolApprovalSlot part={part} /> : undefined}
         approvalId={showApproval ? part.approval?.id : undefined}
       />
@@ -350,6 +366,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
     const slots = RequestResponseSlots({
       request: inputDisplay,
       response: resultDisplay,
+      diff: canShowDiff ? (findUnifiedDiff(part.result) ?? findUnifiedDiff(resultDisplay.data)) : undefined,
     });
 
     return (
@@ -377,6 +394,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
   const slots = RequestResponseSlots({
     request: argsDisplay,
     response: resultDisplay,
+    diff: canShowDiff ? (findUnifiedDiff(part.result) ?? findUnifiedDiff(resultDisplay.data)) : undefined,
   });
 
   return (

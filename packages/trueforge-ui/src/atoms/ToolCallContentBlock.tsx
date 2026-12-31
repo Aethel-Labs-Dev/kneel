@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { parseUnifiedDiff } from '../utils/unifiedDiff.js';
 import { cn } from './lib/cn.js';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './primitives/Dialog.js';
 import { IconButton } from './primitives/IconButton.js';
@@ -12,6 +13,7 @@ export type ToolCallContentBlockProps = {
   title: string;
   content: string;
   isJson?: boolean;
+  isDiff?: boolean;
   copyValue?: string;
   maxHeight?: string;
   resizable?: boolean;
@@ -61,10 +63,59 @@ function JsonEditor({
   );
 }
 
+function DiffLines({ content, maxHeight }: { content: string; maxHeight?: string }) {
+  const lines = useMemo(() => parseUnifiedDiff(content), [content]);
+
+  return (
+    <div
+      role="region"
+      aria-label="Unified diff"
+      tabIndex={0}
+      className="h-full min-w-0 overflow-auto focus-visible:outline-2 focus-visible:outline-focus-ring"
+      style={maxHeight ? { maxHeight } : undefined}
+    >
+      <pre className="w-max min-w-full font-mono text-xs font-normal leading-5">
+        {lines.map((line, index) => (
+          <code
+            key={index}
+            data-diff-line={line.kind}
+            className={cn(
+              'grid grid-cols-[2.25rem_2.25rem_1fr] gap-x-2 px-2',
+              line.kind === 'addition' && 'bg-success-bg/12',
+              line.kind === 'deletion' && 'bg-failure-bg/12',
+              line.kind === 'hunk' && 'bg-secondary-bg text-text-secondary',
+              line.kind === 'metadata' && 'text-text-secondary',
+            )}
+          >
+            <span className="select-none text-right text-text-secondary">
+              {line.oldNumber !== undefined && (
+                <>
+                  <span className="sr-only">Old line </span>
+                  {line.oldNumber}
+                </>
+              )}
+            </span>
+            <span className="select-none text-right text-text-secondary">
+              {line.newNumber !== undefined && (
+                <>
+                  <span className="sr-only">New line </span>
+                  {line.newNumber}
+                </>
+              )}
+            </span>
+            <span>{line.text}</span>
+          </code>
+        ))}
+      </pre>
+    </div>
+  );
+}
+
 export function ToolCallContentBlock({
   title,
   content,
   isJson = true,
+  isDiff = false,
   copyValue,
   maxHeight = '10.5rem',
   resizable = false,
@@ -80,6 +131,9 @@ export function ToolCallContentBlock({
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
   const [showFullContent, setShowFullContent] = useState(false);
   const previewOnly = content.length > 4000 && !showFullContent;
+  // End the preview on a line boundary when possible so the last diff row is readable.
+  const previewEnd = content.lastIndexOf('\n', 4000);
+  const diffContent = previewOnly ? content.slice(0, previewEnd > 0 ? previewEnd : 4000) : content;
 
   const handleCopy = () => {
     const val = copyValue ?? content;
@@ -118,7 +172,7 @@ export function ToolCallContentBlock({
             type="button"
             onClick={handleCopy}
             className="inline-flex size-6 cursor-pointer items-center justify-center rounded text-text-secondary transition-colors hover:text-text-primary"
-            aria-label="Copy"
+            aria-label={isDiff ? 'Copy diff' : 'Copy'}
             data-testid={dataTestPrefix ? `${dataTestPrefix}-copy` : undefined}
           >
             <Icon name={copyState === 'copied' ? 'check' : 'clone'} size={14} />
@@ -127,7 +181,7 @@ export function ToolCallContentBlock({
             type="button"
             onClick={() => onFullscreenChange?.(true)}
             className="inline-flex size-6 cursor-pointer items-center justify-center rounded text-text-secondary transition-colors hover:text-text-primary"
-            aria-label="Expand"
+            aria-label={isDiff ? 'Expand diff' : 'Expand'}
           >
             <Icon name="expand-alt" size={14} />
           </button>
@@ -141,19 +195,12 @@ export function ToolCallContentBlock({
         )}
         style={bodyStyle}
       >
-        {previewOnly ? (
-          <div className="space-y-2 p-2">
-            <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-words text-xs text-text-secondary">
-              {content.slice(0, 1000)}
-            </pre>
-            <button
-              type="button"
-              className="font-medium text-text-primary underline underline-offset-2"
-              onClick={() => setShowFullContent(true)}
-            >
-              Show full {title.toLowerCase()}
-            </button>
-          </div>
+        {isDiff ? (
+          <DiffLines content={diffContent} maxHeight={maxHeight} />
+        ) : previewOnly ? (
+          <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-words p-2 text-xs text-text-secondary">
+            {content.slice(0, 1000)}
+          </pre>
         ) : isJson ? (
           <JsonEditor
             content={content}
@@ -169,6 +216,15 @@ export function ToolCallContentBlock({
           >
             <Markdown content={content} className="text-xs text-text-secondary" />
           </div>
+        )}
+        {previewOnly && (
+          <button
+            type="button"
+            className="m-2 font-medium text-text-primary underline underline-offset-2"
+            onClick={() => setShowFullContent(true)}
+          >
+            Show full {title.toLowerCase()}
+          </button>
         )}
       </div>
 
@@ -187,7 +243,7 @@ export function ToolCallContentBlock({
               </IconButton>
             </DialogHeader>
             <div className="min-h-0 flex-1">
-              <JsonEditor content={content} height="100%" />
+              {isDiff ? <DiffLines content={content} /> : <JsonEditor content={content} height="100%" />}
             </div>
           </DialogContent>
         </Dialog>

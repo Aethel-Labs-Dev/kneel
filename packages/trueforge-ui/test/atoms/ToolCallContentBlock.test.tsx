@@ -140,6 +140,24 @@ describe('ToolCallContentBlock', () => {
     expect(editor.parentElement).toHaveClass('overflow-hidden');
   });
 
+  it('copies the complete patch even when the inline diff is clipped', async () => {
+    const patch = '--- a/auth.ts\n+++ b/auth.ts\n@@ -0,0 +1,2 @@\n+' + 'x'.repeat(4500) + '\n+last line';
+    const { rerender } = renderBlock({ title: 'Diff', content: patch, isDiff: true });
+    expect(screen.getByRole('region', { name: 'Unified diff' })).not.toHaveTextContent('last line');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Copy diff' }));
+      await Promise.resolve();
+    });
+    expect(writeText).toHaveBeenCalledWith(patch);
+    rerender(
+      <SlotsProvider>
+        <ToolCallContentBlock title="Diff" content={patch} isDiff fullscreen />
+      </SlotsProvider>,
+    );
+    expect(screen.getByRole('dialog')).toHaveTextContent('last line');
+  });
+
   it('requests fullscreen and closes the controlled fullscreen dialog', () => {
     const onFullscreenChange = vi.fn();
     const { rerender } = renderBlock({

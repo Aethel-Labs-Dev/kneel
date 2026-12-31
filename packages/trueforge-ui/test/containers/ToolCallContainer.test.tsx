@@ -100,6 +100,32 @@ describe('ToolCallContainer', () => {
     expect(blocks[1]).toHaveAttribute('data-content', '2026-07-01T00:00:00Z');
   });
 
+  it.each(['edit', 'sandbox'] as const)('shows the returned %s patch inside its expanded timeline row', kind => {
+    const diff = '--- a/auth.ts\n+++ b/auth.ts\n@@ -1 +1 @@\n-deny();\n+allow();';
+    const edit = kind === 'edit';
+    renderToolCallMessage([
+      {
+        type: 'tool-call',
+        toolCallId: kind,
+        toolName: edit ? 'call_tool' : 'sandbox_exec',
+        args: {},
+        argsText: edit
+          ? '{"mcp_server":"workspace","tool_name":"edit_file","input":{"path":"auth.ts"}}'
+          : '{"command":"git diff"}',
+        result: edit
+          ? { content: [{ text: JSON.stringify({ patch: diff, additions: 1, deletions: 1 }) }] }
+          : { response: { exitCode: 0, result: diff } },
+      },
+    ]);
+
+    expect(screen.queryByRole('region', { name: 'Unified diff' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText(edit ? 'Edited auth.ts' : 'Run command'));
+    const patch = screen.getByRole('region', { name: 'Unified diff' });
+    expect(patch.querySelector('[data-diff-line="deletion"]')).toHaveTextContent('-deny();');
+    expect(patch.querySelector('[data-diff-line="addition"]')).toHaveTextContent('+allow();');
+    expect(patch).toHaveTextContent('New line 1');
+  });
+
   it('renders an error result once expanded', () => {
     renderToolCallMessage([
       {

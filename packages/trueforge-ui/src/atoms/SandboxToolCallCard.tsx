@@ -26,6 +26,7 @@ export type SandboxToolCallCardProps = {
   onViewModeChange?: (viewMode: 'terminal' | 'code') => void;
   /** How long a finished call took. Ignored while the call is running. */
   durationText?: string;
+  diffSlot?: ReactNode;
   approvalSlot?: ReactNode;
   /** When set, this card is the scroll/flash target for approval banner navigation. */
   approvalId?: string;
@@ -254,6 +255,7 @@ export function SandboxToolCallCard({
   hasContent = false,
   onViewModeChange,
   durationText,
+  diffSlot,
   approvalSlot,
   approvalId,
   dataTestPrefix,
@@ -282,17 +284,20 @@ export function SandboxToolCallCard({
       approvalId={approvalId}
       dataTestPrefix={dataTestPrefix}
       requestSlot={
-        <SandboxBody
-          command={command}
-          exitCode={exitCode}
-          argsJson={argsJson}
-          resultText={resultText}
-          resultJson={resultJson}
-          viewMode={viewMode}
-          hasContent={hasContent}
-          onViewModeChange={onViewModeChange}
-          dataTestPrefix={dataTestPrefix}
-        />
+        <div className="flex min-w-0 flex-col gap-2">
+          {diffSlot}
+          <SandboxBody
+            command={command}
+            exitCode={exitCode}
+            argsJson={argsJson}
+            resultText={resultText}
+            resultJson={resultJson}
+            viewMode={viewMode}
+            hasContent={hasContent}
+            onViewModeChange={onViewModeChange}
+            dataTestPrefix={dataTestPrefix}
+          />
+        </div>
       }
       className={cn('aui-sandbox-tool-call-card', className)}
     />
