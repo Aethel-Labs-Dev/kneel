@@ -107,8 +107,7 @@ describe('AgentSteps grouping', () => {
       { type: 'tool-call', toolCallId: '1', toolName: 'first_tool', args: {}, result: 'a' },
       { type: 'text', text: 'Here is the final answer.' },
     ]);
-    // Auto-collapses once final answer is confirmed — expand to inspect step text
-    fireEvent.click(screen.getByText('Agent steps'));
+
     const intermediate = screen.getByText("I'll delegate this to a sub-agent.");
     const stepTextWrap = intermediate.closest("[class*='ml-[1.75rem]']");
     expect(stepTextWrap).toHaveClass('mb-2', 'text-text-secondary');

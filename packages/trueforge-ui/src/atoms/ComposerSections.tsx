@@ -69,23 +69,20 @@ export function ComposerSendButton({
   onSubmit,
   onCancel,
 }: ComposerSendButtonProps) {
-  // Cancel only while busy with an empty composer. Content (even when Send is
-  // blocked by a missing model) keeps the Send affordance. Keep the control
-  // visible while cancel is in flight even if the thread already looks idle.
-  if ((isRunning || isCancelling) && !hasContent) {
-    return (
+  const stopButton =
+    isRunning || isCancelling ? (
       <Button.Primary
         type="button"
         size="small"
         disabled={!onCancel || isCancelling}
         onClick={onCancel}
-        aria-label={isCancelling ? 'Cancelling' : 'Cancel'}
+        aria-label={isCancelling ? 'Stopping run' : 'Stop run'}
       >
-        <Spinner size={14} />
-        {isCancelling ? 'Cancelling...' : 'Cancel'}
+        {isCancelling && <Spinner size={14} />}
+        {isCancelling ? 'Stopping…' : 'Stop'}
       </Button.Primary>
-    );
-  }
+    ) : null;
+  if (stopButton && !hasContent) return stopButton;
 
   const sendLabel = !canSubmit && blockedReason != null ? blockedReason : 'Send message';
   const sendButton = (
@@ -102,15 +99,23 @@ export function ComposerSendButton({
     </Button.Primary>
   );
 
-  if (!canSubmit && blockedReason != null) {
-    return (
+  const send =
+    !canSubmit && blockedReason != null ? (
       <Tooltip content={blockedReason} interactive={false} className="max-w-xs whitespace-normal">
         <span className="inline-flex">{sendButton}</span>
       </Tooltip>
+    ) : (
+      sendButton
     );
-  }
 
-  return sendButton;
+  return stopButton ? (
+    <span className="inline-flex items-center gap-2">
+      {stopButton}
+      {send}
+    </span>
+  ) : (
+    send
+  );
 }
 
 declare module '../theme/SlotsProvider.js' {

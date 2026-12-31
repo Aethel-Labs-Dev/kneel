@@ -18,6 +18,7 @@ import { SessionArtifactsContainer } from './SessionArtifactsContainer.js';
 import { SessionArtifactsLiveRunTracker } from './SessionArtifactsLiveRunTracker.js';
 import { UserEditComposerContainer } from './UserEditComposerContainer.js';
 import { UserMessageContainer } from './UserMessageContainer.js';
+import { VIRTUAL_TIMELINE_THRESHOLD, VirtualTimeline } from './VirtualTimeline.js';
 
 export { isNewChatView } from '../utils/isNewChatView.js';
 
@@ -35,6 +36,11 @@ function ThreadMessage({ isEditing }: { isEditing: boolean }) {
     return <UserMessageContainer />;
   }
   return <AssistantMessageContainer />;
+}
+
+function VirtualThreadMessage() {
+  const isEditing = useAuiState(s => s.message.role === 'user' && s.message.composer.isEditing);
+  return <ThreadMessage isEditing={isEditing} />;
 }
 
 export type ThreadContainerProps = {
@@ -81,7 +87,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
               <SessionArtifactsLiveRunTracker />
               <div data-slot="aui_file-preview-row" className="relative flex min-h-0 w-full min-w-0 flex-1">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                  <ThreadPrimitive.Viewport asChild autoScroll>
+                  <ThreadPrimitive.Viewport asChild autoScroll scrollToBottomOnRunStart={false}>
                     <ThreadViewportShell isEmpty={isEmpty}>
                       {isEmpty && <WelcomeScreen heading={welcomeHeading} />}
                       {isEmpty && !showMessageSkeleton && composer}
@@ -92,13 +98,19 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
                           <>
                             <HistoryLoaderContainer />
                             <MessageGroup>
-                              <ThreadPrimitive.Messages>
-                                {({ message }) => (
-                                  <AnimatedMessageShell>
-                                    <ThreadMessage isEditing={message.role === 'user' && message.composer.isEditing} />
-                                  </AnimatedMessageShell>
-                                )}
-                              </ThreadPrimitive.Messages>
+                              {messageCount >= VIRTUAL_TIMELINE_THRESHOLD ? (
+                                <VirtualTimeline key={remoteId} Message={VirtualThreadMessage} />
+                              ) : (
+                                <ThreadPrimitive.Messages>
+                                  {({ message }) => (
+                                    <AnimatedMessageShell>
+                                      <ThreadMessage
+                                        isEditing={message.role === 'user' && message.composer.isEditing}
+                                      />
+                                    </AnimatedMessageShell>
+                                  )}
+                                </ThreadPrimitive.Messages>
+                              )}
                               <ResumeUnavailableContainer />
                             </MessageGroup>
                           </>

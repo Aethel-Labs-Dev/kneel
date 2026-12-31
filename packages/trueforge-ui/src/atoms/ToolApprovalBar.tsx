@@ -22,6 +22,8 @@ export type ApprovalOption = {
 
 export type ToolApprovalBarProps = {
   toolName: string;
+  risk?: string;
+  responseError?: boolean;
   /** Deadline the answer stops being accepted; shows a countdown. Absent when the wait is unbounded. */
   expiresAt?: string;
   approveOptions?: ApprovalOption[];
@@ -110,6 +112,8 @@ function ApprovalExpiry({ expiresAt }: { expiresAt: string }) {
 
 export function ToolApprovalBar({
   toolName,
+  risk,
+  responseError,
   expiresAt,
   approveOptions = DEFAULT_APPROVE_OPTIONS,
   denyOptions = DEFAULT_DENY_OPTIONS,
@@ -152,7 +156,7 @@ export function ToolApprovalBar({
           {showLineBelow && <div className="min-h-[0.75rem] w-px flex-1 bg-border" />}
         </div>
 
-        <div className="mt-2 flex flex-1 items-center justify-between gap-2">
+        <div className="mt-2 flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
           <div className="flex w-full items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="inline-flex flex-wrap items-center gap-1 font-sans text-xs font-medium leading-4 text-text-primary">
@@ -173,9 +177,30 @@ export function ToolApprovalBar({
               </Button.Secondary>
             )}
           </div>
+          {!isDecided && risk && <p className="w-full text-xs text-text-secondary">{risk}</p>}
+          {responseError && (
+            <p role="alert" className="w-full text-xs text-failure-bg">
+              Could not send the decision. Try again.
+            </p>
+          )}
           {!isDecided && expiresAt != null && <ApprovalExpiry expiresAt={expiresAt} />}
           {!isDecided && !readOnly && !selectedDenyOption && (
-            <div className="inline-flex items-stretch">
+            <div className="inline-flex flex-wrap items-stretch">
+              {risk && denyOptions[0] && (
+                <Button.Secondary
+                  className="mr-2"
+                  size="small"
+                  disabled={interactionsLocked}
+                  onClick={() => {
+                    const option = denyOptions[0];
+                    if (!option) return;
+                    if (option.requiresReason) onDenyOptionChange?.(option.id);
+                    else onSelect(option.id);
+                  }}
+                >
+                  Reject
+                </Button.Secondary>
+              )}
               <Button
                 size="small"
                 variant={defaultApproval == null ? 'secondary' : optionVariant(defaultApproval)}
@@ -276,7 +301,7 @@ export function ToolApprovalBar({
               }}
               className={cn(
                 'h-7 flex-1 rounded-md border border-input-border bg-primary-bg px-2 text-xs text-text-primary',
-                'focus:outline-none focus:ring-1 focus:ring-focus-ring',
+                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
               )}
             />
             <Button.Primary size="small" disabled={interactionsLocked} onClick={onReasonSubmit}>

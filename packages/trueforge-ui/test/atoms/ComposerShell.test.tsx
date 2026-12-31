@@ -59,7 +59,7 @@ describe('ComposerShell', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Send message' })).not.toBeInTheDocument();
-    const cancelButton = screen.getByRole('button', { name: 'Cancel' });
+    const cancelButton = screen.getByRole('button', { name: 'Stop run' });
     expect(cancelButton).toBeEnabled();
     fireEvent.click(cancelButton);
     expect(onCancel).toHaveBeenCalledOnce();
@@ -80,7 +80,7 @@ describe('ComposerShell', () => {
       />,
     );
 
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop run' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     expect(onSubmit).toHaveBeenCalledOnce();
   });

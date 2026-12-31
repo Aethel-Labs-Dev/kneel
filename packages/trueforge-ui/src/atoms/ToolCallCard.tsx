@@ -13,6 +13,8 @@ export type ToolCallCardProps = {
   iconClassName?: string;
   iconVariant?: 'primary' | 'muted';
   toolName: string;
+  activitySummary?: string;
+  rejected?: boolean;
   expanded?: boolean;
   onToggle?: () => void;
   awaiting?: boolean;
@@ -35,13 +37,15 @@ export type ToolCallCardProps = {
   dataTestPrefix?: string;
 };
 
-const DEFAULT_AWAITING_TEXT = 'Awaiting Response...';
+const DEFAULT_AWAITING_TEXT = 'Running';
 
 export function ToolCallCard({
   icon = 'mcp-server',
   iconClassName,
   iconVariant,
   toolName,
+  activitySummary,
+  rejected = false,
   expanded = false,
   onToggle,
   awaiting = false,
@@ -78,7 +82,20 @@ export function ToolCallCard({
   else if (exitCode != null) derivedStatus = 'error';
   else if (showResponseLine) derivedStatus = 'success';
 
-  const statusText = awaiting ? awaitingText : finishedText;
+  if (rejected) derivedStatus = 'idle';
+  else if (exitCode != null && exitCode !== 0) derivedStatus = 'error';
+  const state = hasApproval
+    ? 'Waiting for approval'
+    : rejected
+      ? 'Rejected'
+      : derivedStatus === 'error'
+        ? 'Failed'
+        : derivedStatus === 'success'
+          ? 'Done'
+          : awaiting
+            ? awaitingText
+            : undefined;
+  const statusText = [state, awaiting ? undefined : finishedText].filter(Boolean).join(' · ') || undefined;
   const isCubeIcon = icon === 'cube';
   const derivedIconVariant = iconVariant || (isCubeIcon ? 'primary' : 'muted');
   const derivedIconSize = isCubeIcon ? '0.75em' : undefined;
@@ -86,10 +103,11 @@ export function ToolCallCard({
   return (
     <div
       ref={rootRef}
+      data-slot="tool-activity"
       data-approval-id={approvalId}
       className={cn(
-        'aui-tool-call-card flex min-w-0 flex-col',
-        approvalId != null || highlightCard ? 'mx-0 mt-2 rounded-md pt-1.5 pr-2 pb-1' : 'mx-0 mt-2 p-0',
+        'aui-tool-call-card my-1 flex min-w-0 flex-col rounded-md border border-border/60 bg-primary-bg px-2 py-1',
+        (approvalId != null || highlightCard) && 'border-border',
         isFlashing && 'aui-approval-flash',
         className,
       )}
@@ -100,7 +118,7 @@ export function ToolCallCard({
         iconClassName={iconClassName}
         iconVariant={derivedIconVariant}
         iconSize={derivedIconSize}
-        title={toolName}
+        title={activitySummary ?? toolName}
         expandable={isExpandable}
         expanded={expanded}
         onToggle={onToggle}

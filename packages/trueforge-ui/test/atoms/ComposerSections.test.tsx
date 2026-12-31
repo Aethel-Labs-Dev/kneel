@@ -703,7 +703,7 @@ describe('ComposerSendButton', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('Loading environment…');
   });
 
-  it('shows cancel only while running with an empty composer', () => {
+  it('shows Stop while running with an empty composer', () => {
     const onSubmit = vi.fn();
     const onCancel = vi.fn();
     render(
@@ -717,8 +717,8 @@ describe('ComposerSendButton', () => {
       />,
     );
 
-    const cancelButton = screen.getByRole('button', { name: 'Cancel' });
-    expect(cancelButton).toHaveTextContent('Cancel');
+    const cancelButton = screen.getByRole('button', { name: 'Stop run' });
+    expect(cancelButton).toHaveTextContent('Stop');
     expect(screen.queryByRole('button', { name: 'Send message' })).not.toBeInTheDocument();
     fireEvent.click(cancelButton);
     expect(onCancel).toHaveBeenCalledOnce();
@@ -732,7 +732,7 @@ describe('ComposerSendButton', () => {
       <ComposerSendButton disabled={false} canSubmit isRunning hasContent onSubmit={onSubmit} onCancel={onCancel} />,
     );
 
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop run' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     expect(onSubmit).toHaveBeenCalledOnce();
     expect(onCancel).not.toHaveBeenCalled();
@@ -750,13 +750,13 @@ describe('ComposerSendButton', () => {
       />,
     );
 
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop run' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
   });
 
   it('disables cancellation when no cancel handler is supplied', () => {
     render(<ComposerSendButton disabled={false} canSubmit={false} isRunning hasContent={false} onSubmit={() => {}} />);
 
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop run' })).toBeDisabled();
   });
 });

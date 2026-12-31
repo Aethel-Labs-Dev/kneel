@@ -6,6 +6,8 @@ import { cn } from './lib/cn.js';
 
 export type ToolGroupCardProps = {
   toolCallCount: number;
+  readCount?: number | undefined;
+  durationText?: string | undefined;
   expanded: boolean;
   status?: AgentStepStatus;
   /** @deprecated Use `status="running"`. Kept because older slot overrides still pass `active`. */
@@ -18,6 +20,8 @@ export type ToolGroupCardProps = {
 
 export function ToolGroupCard({
   toolCallCount,
+  readCount,
+  durationText,
   expanded,
   status,
   active = false,
@@ -27,8 +31,11 @@ export function ToolGroupCard({
   dataTestPrefix,
 }: ToolGroupCardProps) {
   const StepTree = useSlot('StepTree');
-  const label = `${toolCallCount} tool calls in parallel`;
+  const label = readCount == null ? `${toolCallCount} tool calls in parallel` : `Read ${readCount} files`;
   const resolvedStatus: AgentStepStatus = status ?? (active ? 'running' : 'idle');
+  const readStatusLabel = { idle: '', running: 'Running', error: 'Failed', success: 'Done' }[resolvedStatus];
+  const statusText =
+    readCount == null ? undefined : [readStatusLabel, durationText].filter(Boolean).join(' · ') || undefined;
 
   return (
     <div
@@ -37,7 +44,7 @@ export function ToolGroupCard({
       data-testid={dataTestPrefix ? `${dataTestPrefix}-tool-group-card` : undefined}
     >
       <AgentStepRow
-        icon="wrench"
+        icon={readCount == null ? 'wrench' : 'file-text'}
         iconVariant="muted"
         title={label}
         titleClassName="text-text-secondary"
@@ -45,6 +52,7 @@ export function ToolGroupCard({
         expanded={expanded}
         onToggle={onToggle}
         status={resolvedStatus}
+        statusText={statusText}
         showConnector={false}
         dataTestPrefix={dataTestPrefix}
       />

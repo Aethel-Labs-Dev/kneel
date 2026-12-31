@@ -23,6 +23,7 @@ import {
   toolCallGroupKeysForPart,
 } from '../utils/parallelToolGroups.js';
 import { loaderActivityKey, loaderActivityProgress, resolveLoaderLabel } from '../utils/resolveActivityLabel.js';
+import { consecutiveReadGroups } from '../utils/toolActivitySummary.js';
 import { ASK_USER_TOOL_NAME, savedPushArtifacts } from '../utils/toolCallParsing.js';
 import { AgentStepsGroup } from './AgentStepsContainer.js';
 import { AssistantLeafPartContainer } from './AssistantLeafPartContainer.js';
@@ -109,9 +110,21 @@ export function AssistantMessageContainer() {
     progressKey: showIndicator ? loaderActivityProgress(parts) : null,
   });
 
+  const readGroups = consecutiveReadGroups(
+    parts
+      .slice(0, cutIndex)
+      .map(part =>
+        part.type === 'tool-call' &&
+        toolCallGroupKeysForPart({ part, parts, parallelToolGroups, codeModeParents }).some(key =>
+          key.startsWith('group-codemode-'),
+        )
+          ? undefined
+          : part,
+      ),
+  );
   const groupBy = (part: PartState, _context: GroupByContext): readonly `group-${string}`[] | null => {
     const index = parts.findIndex(p => p === part);
-    if (index === -1) return null;
+    if (index === -1 || (part.type === 'data' && part.name === 'kneel-recovery')) return null;
 
     if (part.type === 'text' && index >= cutIndex) {
       return null;
@@ -127,6 +140,8 @@ export function AssistantMessageContainer() {
       // When a tool call was requested alongside others in one response, we nest it in a parallel group inside
       // agent steps so the batch renders as one "N tool calls in parallel" row. Calls a Code Mode script made
       // nest one level further, under the sandbox exec that ran them.
+      const readGroup = part.type === 'tool-call' ? readGroups.get(part.toolCallId) : undefined;
+      if (readGroup) return ['group-agentSteps', readGroup.key];
       return ['group-agentSteps', ...toolCallGroupKeysForPart({ part, parts, parallelToolGroups, codeModeParents })];
     }
 
@@ -169,7 +184,7 @@ export function AssistantMessageContainer() {
                     <AgentStepsGroup
                       toolCount={toolCount}
                       thinkingCount={thinkingCount}
-                      hasFinal={hasFinal}
+                      hasFinal={hasFinal && toolCount === 0}
                       partIndices={part.indices}
                     >
                       {children}
@@ -193,9 +208,29 @@ export function AssistantMessageContainer() {
                 case 'reasoning':
                 case 'tool-call':
                 case 'image':
+                  return <AssistantLeafPartContainer part={part} />;
                 case 'data':
+                  if (part.name === 'kneel-recovery') {
+                    return (
+                      <p
+                        role="status"
+                        className="my-2 border-y border-border py-1.5 text-xs font-medium text-text-secondary"
+                      >
+                        Recovered from here
+                      </p>
+                    );
+                  }
                   return <AssistantLeafPartContainer part={part} />;
                 default:
+                  if (part.type.startsWith('group-reads-') && 'indices' in part) {
+                    const first = parts[part.indices[0] ?? -1];
+                    const readCount = first?.type === 'tool-call' ? readGroups.get(first.toolCallId)?.files : undefined;
+                    return (
+                      <ToolGroupContainer group={part} readCount={readCount}>
+                        {children}
+                      </ToolGroupContainer>
+                    );
+                  }
                   if (isParallelToolGroupPart(part)) {
                     return <ToolGroupContainer group={part}>{children}</ToolGroupContainer>;
                   }

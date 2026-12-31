@@ -5,8 +5,9 @@ import { useState, type PropsWithChildren, type ReactNode } from 'react';
 
 import type { AgentStepStatus } from '../atoms/agent-chat/AgentStepRow.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { agentStepsDurationMs } from '../utils/agentStepsDuration.js';
 import { readCodeModeParents } from '../utils/parallelToolGroups.js';
-import { toolResultIndicatesError } from '../utils/toolCallParsing.js';
+import { formatDuration, toolResultIndicatesError } from '../utils/toolCallParsing.js';
 
 export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
 
@@ -38,7 +39,11 @@ function aggregateToolGroupStatus(
   return 'idle';
 }
 
-export function ToolGroupContainer({ children, group }: PropsWithChildren<{ group: ThreadGroupPart }>) {
+export function ToolGroupContainer({
+  children,
+  group,
+  readCount,
+}: PropsWithChildren<{ group: ThreadGroupPart; readCount?: number | undefined }>) {
   const ToolGroupCard = useSlot('ToolGroupCard');
 
   // Calls a sandbox script made nest under their exec, so they are not parallel calls of this group.
@@ -57,7 +62,18 @@ export function ToolGroupContainer({ children, group }: PropsWithChildren<{ grou
     return aggregateToolGroupStatus(parts);
   });
 
-  const [expanded, setExpanded] = useState(true);
+  const durationMs = useAuiState(s =>
+    readCount == null
+      ? undefined
+      : agentStepsDurationMs({
+          parts: s.message.parts,
+          indices: group.indices,
+          reasoningStartedAtMs: [],
+          running: false,
+          nowMs: 0,
+        }),
+  );
+  const [expanded, setExpanded] = useState(readCount == null);
   const [prevStatus, setPrevStatus] = useState(status);
   if (status !== prevStatus) {
     setPrevStatus(status);
@@ -69,6 +85,8 @@ export function ToolGroupContainer({ children, group }: PropsWithChildren<{ grou
   return (
     <ToolGroupCard
       toolCallCount={toolCallCount}
+      readCount={readCount}
+      durationText={durationMs == null || status === 'running' ? undefined : formatDuration(durationMs)}
       expanded={expanded}
       status={status}
       onToggle={() => setExpanded(prev => !prev)}

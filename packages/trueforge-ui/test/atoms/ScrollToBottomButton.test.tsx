@@ -10,9 +10,9 @@ describe('ScrollToBottomButton', () => {
     const ref = createRef<HTMLSpanElement>();
     render(<ScrollToBottomButton ref={ref} onClick={onClick} className="host-scroll-button" data-track="scroll" />);
 
-    const button = screen.getByRole('button', { name: 'Scroll to bottom' });
+    const button = screen.getByRole('button', { name: 'Jump to latest' });
     expect(button).toHaveAttribute('type', 'button');
-    expect(button).toHaveAttribute('title', 'Scroll to bottom');
+    expect(button).toHaveAttribute('title', 'Jump to latest');
     expect(button).toHaveAttribute('data-track', 'scroll');
     expect(button).toHaveClass('aui-thread-scroll-to-bottom', 'host-scroll-button');
     expect(button.querySelector('svg')).toHaveClass('lucide-arrow-down');
@@ -27,7 +27,7 @@ describe('ScrollToBottomButton', () => {
     const { container } = render(<ScrollToBottomButton disabled onClick={onClick} />);
 
     expect(container).toBeEmptyDOMElement();
-    expect(screen.queryByRole('button', { name: 'Scroll to bottom' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).not.toBeInTheDocument();
     expect(onClick).not.toHaveBeenCalled();
   });
 });

@@ -24,6 +24,7 @@ import {
   toolCallGroupKeysForPart,
 } from '../utils/parallelToolGroups.js';
 import { resolveActivityLabel } from '../utils/resolveActivityLabel.js';
+import { summarizeToolActivity } from '../utils/toolActivitySummary.js';
 import {
   ASK_USER_TOOL_NAME,
   MCP_META_TOOLS,
@@ -196,6 +197,8 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
   }
 
   const showApproval = isRequiresAction && hasPendingToolApproval(part.approval);
+  const summary = summarizeToolActivity(part);
+  const rejected = part.approval?.approved === false;
 
   const durationText = elapsedMs === undefined ? undefined : formatDuration(elapsedMs);
   const status = part.isError === true || toolResultIndicatesError(part.result) ? 'error' : toStatus(part.status?.type);
@@ -295,6 +298,9 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
     return (
       <SandboxToolCallContainer
         name={part.toolName}
+        activitySummary={summary?.label}
+        activityIcon={summary?.kind === 'read' ? 'file-text' : 'terminal'}
+        rejected={rejected}
         intent={intent}
         status={status}
         expanded={expanded}
@@ -329,7 +335,8 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
           onToggle={onToggle}
           status={status}
           awaiting={status === 'running'}
-          awaitingText={durationText ?? 'Awaiting Response…'}
+          finishedText={durationText}
+          rejected={rejected}
           showResponseLine={status !== 'running' && !!resultDisplay.data}
           mcpServerName={mcpServer}
           {...slots}
@@ -353,7 +360,9 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
         onToggle={onToggle}
         status={status}
         awaiting={status === 'running'}
-        awaitingText={durationText ?? 'Awaiting Response…'}
+        finishedText={durationText}
+        rejected={rejected}
+        activitySummary={summary?.label}
         showResponseLine={status !== 'running' && resultDisplay.data !== undefined}
         mcpServerName={mcpServer}
         {...slots}
@@ -377,7 +386,10 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
       onToggle={onToggle}
       status={status}
       awaiting={status === 'running'}
-      awaitingText={durationText ?? 'Awaiting Response…'}
+      finishedText={durationText}
+      rejected={rejected}
+      activitySummary={summary?.label}
+      icon={summary?.kind === 'read' ? 'file-text' : summary?.kind === 'edit' ? 'pencil' : undefined}
       showResponseLine={status !== 'running' && resultDisplay.data !== undefined}
       {...slots}
       approvalSlot={showApproval ? <ToolApprovalSlot part={part} /> : undefined}

@@ -77,14 +77,18 @@ export function ToolCallContentBlock({
   className,
 }: ToolCallContentBlockProps) {
   const Markdown = useSlot('Markdown');
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
+  const [showFullContent, setShowFullContent] = useState(false);
+  const previewOnly = content.length > 4000 && !showFullContent;
 
   const handleCopy = () => {
     const val = copyValue ?? content;
-    void navigator.clipboard.writeText(val).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
+    void Promise.resolve()
+      .then(() => navigator.clipboard.writeText(val))
+      .then(
+        () => setCopyState('copied'),
+        () => setCopyState('error'),
+      );
   };
 
   const hasMeasuredResizableHeight = resizable && contentHeightRem !== undefined;
@@ -105,7 +109,7 @@ export function ToolCallContentBlock({
         className,
       )}
       data-testid={dataTestPrefix ? `${dataTestPrefix}-content-block` : 'tfy-tool-call-content-block'}
-      data-content={content}
+      data-content={content.length <= 4000 ? content : undefined}
     >
       <div className="flex items-center justify-between rounded-t-lg border border-primary-button-bg/30 bg-primary-button-bg/10 px-3 py-1">
         <div className="font-sans text-xs font-medium text-primary-button-bg">{title}</div>
@@ -117,7 +121,7 @@ export function ToolCallContentBlock({
             aria-label="Copy"
             data-testid={dataTestPrefix ? `${dataTestPrefix}-copy` : undefined}
           >
-            <Icon name={copied ? 'check' : 'clone'} size={14} />
+            <Icon name={copyState === 'copied' ? 'check' : 'clone'} size={14} />
           </button>
           <button
             type="button"
@@ -137,7 +141,20 @@ export function ToolCallContentBlock({
         )}
         style={bodyStyle}
       >
-        {isJson ? (
+        {previewOnly ? (
+          <div className="space-y-2 p-2">
+            <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-words text-xs text-text-secondary">
+              {content.slice(0, 1000)}
+            </pre>
+            <button
+              type="button"
+              className="font-medium text-text-primary underline underline-offset-2"
+              onClick={() => setShowFullContent(true)}
+            >
+              Show full {title.toLowerCase()}
+            </button>
+          </div>
+        ) : isJson ? (
           <JsonEditor
             content={content}
             height={hasMeasuredResizableHeight ? '100%' : undefined}
@@ -155,6 +172,11 @@ export function ToolCallContentBlock({
         )}
       </div>
 
+      {copyState !== 'idle' && (
+        <span role="status" className={copyState === 'error' ? 'px-2 py-1 text-failure-bg' : 'sr-only'}>
+          {copyState === 'copied' ? 'Copied' : 'Could not copy. Try again.'}
+        </span>
+      )}
       {fullscreen && (
         <Dialog open onOpenChange={open => onFullscreenChange?.(open)}>
           <DialogContent className="flex h-[80vh] max-w-4xl flex-col">

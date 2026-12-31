@@ -13,20 +13,21 @@ export const ScrollToBottomButton = forwardRef<HTMLSpanElement, ScrollToBottomBu
       <span ref={ref} className={cn('absolute -top-14 z-10 inline-flex self-center')}>
         <button
           type="button"
-          aria-label="Scroll to bottom"
-          title="Scroll to bottom"
+          aria-label="Jump to latest"
+          title="Jump to latest"
           disabled={disabled}
           className={auiButtonClass({
             variant: 'ghost',
-            size: 'icon',
+            size: 'small',
             className: cn(
-              'aui-thread-scroll-to-bottom rounded-full border border-border bg-primary-bg text-text-primary shadow-sm hover:bg-ghost-button-hover hover:text-text-primary p-3',
+              'aui-thread-scroll-to-bottom rounded-full border border-border bg-primary-bg text-text-primary shadow-sm hover:bg-ghost-button-hover hover:text-text-primary min-h-8 gap-2 px-3',
               className,
             ),
           })}
           {...rest}
         >
-          <Icon name="arrow-down" />
+          <Icon name="arrow-down" size={14} />
+          Jump to latest
         </button>
       </span>
     );

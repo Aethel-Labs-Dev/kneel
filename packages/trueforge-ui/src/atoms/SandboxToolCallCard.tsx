@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -9,6 +9,9 @@ import type { ToolCallStatus } from './ToolCallCard.js';
 
 export type SandboxToolCallCardProps = {
   name: string;
+  activitySummary?: string;
+  activityIcon?: string;
+  rejected?: boolean;
   intent?: string;
   status: ToolCallStatus;
   expanded: boolean;
@@ -75,6 +78,19 @@ function SandboxBody({
   | 'onViewModeChange'
   | 'dataTestPrefix'
 >) {
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
+  const [showFullOutput, setShowFullOutput] = useState(false);
+  const output = resultText ?? resultJson;
+  const previewOnly = (output?.length ?? 0) > 4000 && !showFullOutput;
+  const copyOutput = () => {
+    if (output == null) return;
+    void Promise.resolve()
+      .then(() => navigator.clipboard.writeText(output))
+      .then(
+        () => setCopyState('copied'),
+        () => setCopyState('error'),
+      );
+  };
   return (
     <div
       className="rounded-lg border border-border bg-primary-bg"
@@ -99,6 +115,16 @@ function SandboxBody({
                 <Icon name={exitCode === 0 ? 'circle-check' : 'circle-xmark'} size={12} />
                 exit: {exitCode}
               </span>
+            )}
+            {output != null && (
+              <button
+                type="button"
+                className="inline-flex size-6 items-center justify-center rounded hover:text-text-primary"
+                onClick={copyOutput}
+                aria-label="Copy output"
+              >
+                <Icon name={copyState === 'copied' ? 'check' : 'copy'} size={14} />
+              </button>
             )}
             <div
               className="inline-flex h-6 items-center rounded-md border border-border bg-primary-bg p-0.5"
@@ -138,7 +164,7 @@ function SandboxBody({
 
       <div className="rounded-b-lg border border-t-0 border-border p-3">
         {hasContent && (
-          <div className="max-h-80 overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words font-mono text-xs text-text-primary">
+          <div className="max-h-80 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-text-primary">
             {viewMode === 'code' ? (
               <>
                 {argsJson && (
@@ -147,7 +173,7 @@ function SandboxBody({
                     <JsonPane value={argsJson} className="pl-2" />
                   </div>
                 )}
-                {resultJson && (
+                {resultJson && !previewOnly && (
                   <div className="my-1 border-l-4 border-primary-button-bg/60 px-3">
                     <div className="mb-1 mt-2 font-sans text-xs font-medium leading-4">Result</div>
                     <JsonPane value={resultJson} className="pl-2" />
@@ -158,7 +184,7 @@ function SandboxBody({
               <>
                 {command && (
                   <div className="my-1 break-all border-l-4 border-primary-button-bg px-3">
-                    <div className="mb-1 text-[12px] font-medium leading-4 text-text-secondary">COMMAND</div>
+                    <div className="mb-1 text-xs font-medium leading-4 text-text-secondary">COMMAND</div>
                     <div>
                       <span className="text-primary-button-bg">$</span> {command}
                     </div>
@@ -168,8 +194,8 @@ function SandboxBody({
                   <>
                     <div className="mx-3 my-1 border-t border-border" />
                     <div className="my-1 break-all border-l-4 border-primary-button-bg/60 px-3">
-                      <div className="mb-1 text-[12px] font-medium leading-4 text-text-secondary">OUTPUT</div>
-                      <div>{resultText}</div>
+                      <div className="mb-1 text-xs font-medium leading-4 text-text-secondary">OUTPUT</div>
+                      <div>{previewOnly ? resultText.slice(0, 1000) : resultText}</div>
                     </div>
                   </>
                 ) : (
@@ -177,8 +203,12 @@ function SandboxBody({
                     <>
                       <div className="mx-3 my-1 border-t border-border" />
                       <div className="my-1 border-l-4 border-primary-button-bg/60 px-3">
-                        <div className="mb-1 text-[12px] font-medium leading-4 text-text-secondary">OUTPUT</div>
-                        <JsonPane value={resultJson} className="pl-2" />
+                        <div className="mb-1 text-xs font-medium leading-4 text-text-secondary">OUTPUT</div>
+                        {previewOnly ? (
+                          <div>{resultJson.slice(0, 1000)}</div>
+                        ) : (
+                          <JsonPane value={resultJson} className="pl-2" />
+                        )}
                       </div>
                     </>
                   )
@@ -187,6 +217,20 @@ function SandboxBody({
             )}
           </div>
         )}
+        {previewOnly && (
+          <button
+            type="button"
+            className="mt-2 text-xs font-medium text-text-primary underline underline-offset-2"
+            onClick={() => setShowFullOutput(true)}
+          >
+            Show full output
+          </button>
+        )}
+        {copyState !== 'idle' && (
+          <span role="status" className={copyState === 'error' ? 'text-xs text-failure-bg' : 'sr-only'}>
+            {copyState === 'copied' ? 'Copied' : 'Could not copy. Try again.'}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -194,6 +238,9 @@ function SandboxBody({
 
 export function SandboxToolCallCard({
   name,
+  activitySummary,
+  activityIcon,
+  rejected,
   intent,
   status,
   expanded,
@@ -218,7 +265,9 @@ export function SandboxToolCallCard({
   return (
     <ToolCallCard
       toolName={intent || name}
-      icon="cube"
+      activitySummary={activitySummary}
+      rejected={rejected}
+      icon={activityIcon ?? 'cube'}
       iconClassName="text-primary-button-bg shrink-0"
       expanded={expanded}
       onToggle={onToggle}

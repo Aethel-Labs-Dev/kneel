@@ -15,6 +15,7 @@ import {
 import { parseMcpToolArgs } from '@/utils/toolCallParsing.js';
 import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { summarizeToolActivity } from '../utils/toolActivitySummary.js';
 
 export type ToolApprovalOption = {
   id: string;
@@ -53,6 +54,16 @@ export function ToolApprovalContainer({
   const [selectedDenyOptionId, setSelectedDenyOptionId] = useState<string | null>(null);
   const [denialReason, setDenialReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [responseError, setResponseError] = useState(false);
+  const activity = summarizeToolActivity({ toolName, argsText });
+  const risk =
+    activity?.kind === 'read'
+      ? 'Can read files the tool can access.'
+      : activity?.kind === 'edit'
+        ? 'Can change workspace files.'
+        : activity?.kind === 'command'
+          ? 'Can start processes or change files in the sandbox.'
+          : 'Uses the permissions granted to this tool.';
   const options = useMemo<ToolApprovalOption[]>(
     () =>
       approvalChoicesForTool({ supportsSessionPolicy }).map(option => ({
@@ -96,6 +107,7 @@ export function ToolApprovalContainer({
     async (option: ToolApprovalChoice, reason?: string): Promise<boolean> => {
       if (!canManageSession || isSubmitting) return false;
       setIsSubmitting(true);
+      setResponseError(false);
       try {
         await onRespond(
           approvalResponseForChoice({
@@ -106,6 +118,7 @@ export function ToolApprovalContainer({
         );
         return true;
       } catch {
+        setResponseError(true);
         return false;
       } finally {
         setIsSubmitting(false);
@@ -127,6 +140,8 @@ export function ToolApprovalContainer({
   return (
     <ToolApprovalBar
       toolName={displayToolName}
+      risk={risk}
+      responseError={responseError}
       expiresAt={expiresAt}
       approveOptions={approveOptions.length > 0 ? approveOptions : undefined}
       denyOptions={denyOptions.length > 0 ? denyOptions : undefined}
