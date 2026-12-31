@@ -479,7 +479,7 @@ describe('ComposerContainer', () => {
     expect(document.querySelector('[data-slot="aui_composer-pause"]')).toHaveAttribute('data-pause-kind', 'approval');
   });
 
-  it('shows cancel while running with an empty composer', () => {
+  it('shows Stop while running with an empty composer', () => {
     render(
       <RuntimeHarness messages={[]} isRunning>
         <ComposerBusyProvider>
@@ -489,11 +489,11 @@ describe('ComposerContainer', () => {
     );
 
     expect(screen.getByRole('textbox', { name: 'Message input' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Stop run' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Send message' })).not.toBeInTheDocument();
   });
 
-  it('disables Cancel and shows Cancelling while cancel is in flight', async () => {
+  it('disables Stop and shows Stopping while cancel is in flight', async () => {
     let resolveCancel: (() => void) | undefined;
     cancelMock.mockImplementationOnce(
       () =>
@@ -510,13 +510,13 @@ describe('ComposerContainer', () => {
       </RuntimeHarness>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelling' })).toBeDisabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelling' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop run' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Stopping run' })).toBeDisabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Stopping run' }));
     expect(cancelMock).toHaveBeenCalledTimes(1);
 
     resolveCancel?.();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancelling' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stopping run' })).not.toBeInTheDocument());
   });
 
   it('sends while running without calling cancel', async () => {
@@ -532,7 +532,7 @@ describe('ComposerContainer', () => {
     const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message input' });
     fireEvent.change(input, { target: { value: 'follow up' } });
     expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop run' })).toBeEnabled();
 
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));

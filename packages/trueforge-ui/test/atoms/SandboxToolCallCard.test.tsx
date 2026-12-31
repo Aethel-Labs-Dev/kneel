@@ -37,7 +37,7 @@ describe('SandboxToolCallCard', () => {
     expect(onToggle).toHaveBeenCalledOnce();
   });
 
-  it('shows only the finished duration, and shows nothing without one', () => {
+  it('shows the completed status with the duration when available', () => {
     const { rerender } = render(
       <SandboxToolCallCard
         name="run_command"
@@ -47,12 +47,12 @@ describe('SandboxToolCallCard', () => {
         durationText="3.2s"
       />,
     );
-    const duration = screen.getByText('3.2s');
+    const duration = screen.getByText('Done · 3.2s');
     expect(duration).toBeInTheDocument();
     expect(duration).toHaveClass('font-normal', 'text-text-secondary/70');
 
     rerender(<SandboxToolCallCard name="run_command" status="success" expanded={false} onToggle={() => {}} />);
-    expect(screen.queryByText('3.2s')).not.toBeInTheDocument();
+    expect(screen.getByText('Done')).toBeInTheDocument();
   });
 
   it('renders terminal output, exit status, and controlled view-mode callbacks', () => {
