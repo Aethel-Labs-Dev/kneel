@@ -2627,6 +2627,9 @@ describe('useTrueForgeAgentMessages', () => {
           throw new Error('Mid-stream error');
         },
       );
+      vi.mocked(resumeTurnStream).mockImplementationOnce(async function* () {
+        yield { content: [{ type: 'text' as const, text: 'partial and restored' }], sequenceNumber: 5 };
+      });
 
       const { result } = renderHook(() =>
         useTrueForgeAgentMessages({
@@ -2654,6 +2657,8 @@ describe('useTrueForgeAgentMessages', () => {
       expect(onPreTurnFailure).not.toHaveBeenCalled();
       // Reconnect via subscribe recovers; create-stream error is not surfaced.
       expect(onError).not.toHaveBeenCalled();
+      const assistant = result.current.messages.find(message => message.role === 'assistant');
+      expect(assistant?.content).toContainEqual({ type: 'data', name: 'kneel-recovery', data: null });
       expect(resumeTurnStream).toHaveBeenCalledWith(
         mockServer,
         'session-1',

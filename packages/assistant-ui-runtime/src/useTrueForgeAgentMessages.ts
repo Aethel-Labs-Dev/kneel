@@ -522,6 +522,7 @@ export function useTrueForgeAgentMessages({
   const [isLoadingOlderHistory, setIsLoadingOlderHistory] = useState(false);
   const [loadRetryTrigger, setLoadRetryTrigger] = useState(0);
   const [resumeUnavailable, setResumeUnavailable] = useState(false);
+  const [recoveryPoints, setRecoveryPoints] = useState<ReadonlyMap<string, number>>(() => new Map());
 
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
@@ -600,7 +601,24 @@ export function useTrueForgeAgentMessages({
     [],
   );
 
-  const messages = useMemo(() => projectSessionMessages(snapshot, projectOptions), [snapshot, projectOptions]);
+  const messages = useMemo(() => {
+    const projected = projectSessionMessages(snapshot, projectOptions);
+    if (recoveryPoints.size === 0) return projected;
+    return projected.map(message => {
+      if (message.role !== 'assistant') return message;
+      const turnId = message.metadata.custom[MESSAGE_CUSTOM_KEY.TURN_ID];
+      const index = recoveryPoints.get(typeof turnId === 'string' ? turnId : message.id.replace(/-assistant$/, ''));
+      if (index == null) return message;
+      return {
+        ...message,
+        content: [
+          ...message.content.slice(0, index),
+          { type: 'data' as const, name: 'kneel-recovery', data: null },
+          ...message.content.slice(index),
+        ],
+      };
+    });
+  }, [snapshot, projectOptions, recoveryPoints]);
   const pendingApprovals = useMemo(() => collectPendingApprovals(messages, snapshot.fold), [messages, snapshot.fold]);
   // The fold mutates in place; `snapshot` changes identity on every ingest, which is what re-derives this.
   const lastUsedModel = useMemo(() => deriveLastUsedModel(snapshot.fold), [snapshot]);
@@ -642,6 +660,7 @@ export function useTrueForgeAgentMessages({
           activeAtStart?.turnId === turnIdRef.current ? activeAtStart.lastSequenceNumber : undefined;
         let subscribeCursor = cursorForTurn(snapshotRef.current, turnIdRef.current);
         let useSubscribe = false;
+        let recoveryPoint: { turnId: string; index: number } | undefined;
         let consecutiveFailures = 0;
         // Inclusive resume replays the message shell and every delta already seen.
         // Only a cursor delivered more times than on any earlier attempt counts as
@@ -762,6 +781,11 @@ export function useTrueForgeAgentMessages({
                 if (streamGeneration !== streamGenerationRef.current) {
                   return;
                 }
+                if (recoveryPoint) {
+                  const { turnId, index } = recoveryPoint;
+                  setRecoveryPoints(previous => new Map(previous).set(turnId, index));
+                  recoveryPoint = undefined;
+                }
                 applyStreamUpdate(update);
               }
               return;
@@ -794,6 +818,17 @@ export function useTrueForgeAgentMessages({
                 throw error;
               }
               consecutiveFailures += 1;
+              flushPendingStreamUpdate();
+              const turnId = turnIdRef.current;
+              if (turnId != null && !recoveryPoint) {
+                const checkpoint = projectSessionMessages(snapshotRef.current, projectOptions).findLast(
+                  message =>
+                    message.role === 'assistant' &&
+                    (message.metadata.custom[MESSAGE_CUSTOM_KEY.TURN_ID] === turnId ||
+                      message.id === `${turnId}-assistant`),
+                );
+                recoveryPoint = { turnId, index: checkpoint?.content.length ?? 0 };
+              }
               useSubscribe = true;
               // Stay pending through delay and the subscribe attempt so
               // cancel aborts a reconnect SSE, not only the wait.
@@ -856,7 +891,7 @@ export function useTrueForgeAgentMessages({
         });
       return run;
     },
-    [markResumeUnavailable, server, updateSnapshot],
+    [markResumeUnavailable, projectOptions, server, updateSnapshot],
   );
 
   const load = useCallback(async () => {
