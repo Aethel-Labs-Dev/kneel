@@ -1,10 +1,10 @@
-import { useOptionalShellMode } from '@truefoundry/trueforge-ui';
+import { useOptionalShellMode, useServerCapabilities } from '@truefoundry/trueforge-ui';
 import {
   createTrueForgeClient,
   listConfiguredMcpServers,
   listModels,
 } from '@truefoundry/trueforge-ui/plugins/trueforge-agent-server-adapter';
-import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { createAuthAwareFetch } from './authFetch';
 import { API_BASE_URL } from './publicPath';
 import { resolveSetupLookups, setupCardModel, type SetupLookupResult } from './setupActions';
@@ -18,8 +18,11 @@ const pendingLookup: SetupLookupResult = {
 
 export function KneelSetupCard() {
   const shell = useOptionalShellMode();
+  const capabilities = useServerCapabilities();
   const [lookup, setLookup] = useState<SetupLookupResult>(pendingLookup);
   const [loading, setLoading] = useState(true);
+  const settingsOpen = shell?.settingsOpen ?? false;
+  const wasSettingsOpenRef = useRef(settingsOpen);
   const card = setupCardModel({ lookup });
 
   const load = useCallback((cancelled: { current: boolean }) => {
@@ -42,7 +45,20 @@ export function KneelSetupCard() {
     return () => {
       cancelled.current = true;
     };
-  }, [load]);
+  }, [capabilities, load]);
+
+  useEffect(() => {
+    const wasOpen = wasSettingsOpenRef.current;
+    wasSettingsOpenRef.current = settingsOpen;
+    if (!wasOpen || settingsOpen) {
+      return;
+    }
+    const cancelled = { current: false };
+    load(cancelled);
+    return () => {
+      cancelled.current = true;
+    };
+  }, [load, settingsOpen]);
 
   function retry() {
     setLoading(true);

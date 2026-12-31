@@ -485,7 +485,10 @@ const ModelSettings = () => {
     <>
       <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
       {canManageProviders ? (
-        <p className="mt-1 text-sm text-text-secondary">Connect providers and choose which models are available.</p>
+        <p className="mt-1 text-sm text-text-secondary">
+          Connect providers and choose which models are available. Fixed models start at their highest supported
+          reasoning effort unless changed in the composer.
+        </p>
       ) : null}
 
       {(error ?? providersLoadError) ? (

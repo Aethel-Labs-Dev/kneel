@@ -178,7 +178,7 @@ export function ConnectMcpStep({ onBack, onSkip, onDone }: ConnectMcpStepProps) 
     <div className="flex h-full min-h-0 flex-col gap-4">
       {/* Padding lives on the inner wrapper so the scrollbar stays on the card’s right edge. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex flex-col gap-4 pr-7">
+        <div className="flex flex-col gap-4 pr-5 sm:pr-7">
           <header>
             <h2 className="text-text-primary text-xl leading-[1.875rem] font-medium">Give your agents tools</h2>
             <p className="text-text-secondary text-sm leading-[1.40625rem]">
@@ -189,7 +189,7 @@ export function ConnectMcpStep({ onBack, onSkip, onDone }: ConnectMcpStepProps) 
           <SearchInput query={query} setQuery={setQuery} placeholder="Search connectors" />
 
           <div
-            className="border-border bg-card-bg flex h-56 shrink-0 flex-col overflow-y-auto rounded-xl border p-1"
+            className="border-border bg-card-bg flex h-44 shrink-0 flex-col overflow-y-auto rounded-xl border p-1 sm:h-52"
             aria-label="Connectors"
           >
             {!catalogLoaded ? (
@@ -214,7 +214,7 @@ export function ConnectMcpStep({ onBack, onSkip, onDone }: ConnectMcpStepProps) 
       </div>
 
       {/* Keep connect errors above the pinned footer so failures stay visible without scrolling. */}
-      <div className="flex shrink-0 flex-col gap-3 pr-7">
+      <div className="flex shrink-0 flex-col gap-3 pr-5 sm:pr-7">
         {message && catalogLoaded ? (
           <p role="alert" className="text-failure-bg text-sm">
             {message}

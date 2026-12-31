@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 
-import bannerHero from '../../assets/onboarding/banner-hero.png';
 import { BrandLogo, useBrandName } from '../../theme/brand.js';
 
 export type OnboardingFrameProps = {
@@ -9,18 +8,7 @@ export type OnboardingFrameProps = {
   children: ReactNode;
 };
 
-const backdropStyle = {
-  backgroundImage:
-    'radial-gradient(60% 40% at 0% 0%, rgba(59,130,246,0.08), transparent), radial-gradient(60% 40% at 100% 0%, rgba(99,102,241,0.08), transparent)',
-};
-
-// The hero art is cropped on a hard edge; fading it in keeps it from reading as a pasted rectangle on the black banner.
-const heroFadeStyle = {
-  maskImage: 'linear-gradient(to right, transparent, black 40%)',
-  WebkitMaskImage: 'linear-gradient(to right, transparent, black 40%)',
-};
-
-/** Full-screen first-run page: heading, step indicator and a card with the branded banner. */
+/** Full-screen first-run page: heading, step indicator and a fluid graphite card with brand header. */
 export function OnboardingFrame({ title, stepper, children }: OnboardingFrameProps) {
   const brandName = useBrandName();
   return (
@@ -29,30 +17,30 @@ export function OnboardingFrame({ title, stepper, children }: OnboardingFramePro
       aria-modal="true"
       aria-label={title}
       className="bg-primary-bg fixed inset-0 z-[100] overflow-y-auto"
-      style={backdropStyle}
     >
-      <div className="mx-auto flex w-full max-w-[45.625rem] flex-col gap-5 px-4 pt-[4.25rem] pb-5">
-        <h1 className="text-text-primary text-2xl leading-[1.875rem] font-semibold">{title}</h1>
+      <div className="mx-auto flex min-h-full w-full max-w-[44rem] flex-col justify-center gap-5 px-4 py-8 sm:py-12">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-text-primary text-2xl leading-[1.875rem] font-semibold tracking-tight">{title}</h1>
+          <p className="text-text-secondary text-sm">
+            Tools run visibly in the timeline, risky writes pause for approval, and interrupted turns recover cleanly.
+          </p>
+        </div>
         <div className="flex flex-col gap-4">
           {stepper}
-          {/* pr-0 so the step body scrollbar sits on the card’s right edge; steps pad content with pr-7. */}
-          <div className="border-border bg-card-bg flex h-[34rem] flex-col gap-[1.6875rem] overflow-hidden rounded-2xl border pt-7 pr-0 pb-5 pl-7">
+          <div className="border-border bg-card-bg flex max-h-[calc(100dvh-10rem)] min-h-[24rem] flex-col overflow-hidden rounded-2xl border">
             <div
               aria-hidden
-              className="relative -mt-7 -mb-[0.0625rem] -ml-7 h-[6.25rem] shrink-0 overflow-hidden rounded-t-[0.9375rem] bg-black"
+              className="border-border bg-secondary-bg/40 flex shrink-0 items-center justify-between border-b px-5 py-3.5 sm:px-7"
             >
-              <img
-                src={bannerHero}
-                alt=""
-                className="pointer-events-none absolute top-[-2.46875rem] right-0 h-[12.5625rem] w-[19.0625rem] max-w-none object-cover"
-                style={heroFadeStyle}
-              />
-              <span className="absolute top-1/2 left-7 flex -translate-y-1/2 items-center gap-2 text-base font-semibold text-white">
-                <BrandLogo linked={false} className="size-6" />
+              <span className="text-text-primary flex items-center gap-2.5 text-sm font-semibold">
+                <BrandLogo linked={false} className="size-5" />
                 {brandName}
               </span>
+              <span className="text-text-secondary text-xs">Workspace setup</span>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-5 pb-4 pl-5 sm:pt-6 sm:pb-5 sm:pl-7">
+              {children}
+            </div>
           </div>
         </div>
       </div>

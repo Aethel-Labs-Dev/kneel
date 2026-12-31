@@ -114,6 +114,7 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
       setFormError(null);
     }
     apiKeyRef.current?.scrollIntoView?.({ block: 'nearest' });
+    apiKeyRef.current?.focus?.({ preventScroll: true });
   }
 
   const fieldsDisabled = busy || locked;
@@ -122,7 +123,7 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
     <form className="flex h-full min-h-0 flex-col gap-4" onSubmit={event => void handleSubmit(event)}>
       {/* Padding lives on the inner wrapper so the scrollbar stays on the card’s right edge. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex flex-col gap-4 pr-7">
+        <div className="flex flex-col gap-4 pr-5 sm:pr-7">
           <header>
             <h2 className="text-text-primary text-xl leading-[1.875rem] font-medium">Connect a model</h2>
             <p className="text-text-secondary text-sm leading-[1.40625rem]">
@@ -132,7 +133,7 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
 
           <SelectableList
             aria-label="Model providers"
-            className="border-border bg-card-bg h-56 shrink-0 rounded-[0.625rem] border p-1"
+            className="border-border bg-card-bg h-44 shrink-0 rounded-[0.625rem] border p-1 sm:h-52"
             items={providers ?? []}
             selectedKey={selectedType}
             getKey={entry => entry.type}
@@ -222,7 +223,7 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
       </div>
 
       {/* Keep submit errors above the pinned footer so a failed Continue is visible without scrolling. */}
-      <div className="flex shrink-0 flex-col gap-3 pr-7">
+      <div className="flex shrink-0 flex-col gap-3 pr-5 sm:pr-7">
         {formError ? (
           <p role="alert" className="text-failure-bg text-sm">
             {formError}

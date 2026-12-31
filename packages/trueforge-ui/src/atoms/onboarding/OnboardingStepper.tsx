@@ -9,18 +9,18 @@ export type OnboardingStepperProps = {
 export function OnboardingStepper({ steps, currentIndex }: OnboardingStepperProps) {
   return (
     <nav aria-label="Setup progress">
-      <ol className="flex items-stretch gap-4">
+      <ol className="flex items-stretch gap-3 sm:gap-4">
         {steps.map((label, index) => {
           const reached = index <= currentIndex;
           return (
             <li
               key={label}
               aria-current={index === currentIndex ? 'step' : undefined}
-              className="flex min-w-0 flex-1 flex-col gap-[0.6875rem]"
+              className="flex min-w-0 flex-1 flex-col gap-2"
             >
               <span
                 className={cn(
-                  'flex-1 pl-[1.125rem] text-xs leading-[1.05rem]',
+                  'flex-1 pl-0.5 text-xs leading-[1.05rem] sm:pl-1',
                   reached ? 'text-text-primary font-medium' : 'text-text-secondary',
                 )}
               >

@@ -444,4 +444,13 @@ describe('TruefoundrySettingsBuilder', () => {
 
     expect(screen.queryByRole('heading', { name: 'Settings' })).not.toBeInTheDocument();
   });
+
+  it('groups sections on desktop into Workspace, Execution & Safety, and Behavior & UI', async () => {
+    render(<TestShell server={createServer({ skills: true, sandbox: true, webSearch: true })} />);
+    await openSettings();
+
+    expect(screen.getByText('Workspace')).toBeInTheDocument();
+    expect(screen.getByText('Execution & Safety')).toBeInTheDocument();
+    expect(screen.getByText('Behavior & UI')).toBeInTheDocument();
+  });
 });

@@ -5,6 +5,7 @@ import { useCallback, useEffect } from 'react';
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
 import { auiButtonClass } from '@/atoms/lib/buttonClasses.js';
+import { cn } from '@/atoms/lib/cn.js';
 import { auiSelectTriggerClass } from '@/atoms/lib/selectClasses.js';
 import { DropdownMenu, DropdownMenuItem } from '@/atoms/primitives/DropdownMenu.js';
 import { Icon } from '@/icons/Icon.js';
@@ -17,9 +18,16 @@ import {
   typefaceMenuLabel,
   type TypefaceId,
 } from '@/theme/typefaces.js';
+import type { ThemeMode } from '@/theme/types.js';
+
+const THEME_OPTIONS: readonly { id: ThemeMode; label: string }[] = [
+  { id: 'system', label: 'System' },
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+];
 
 export default function AppearanceSettings() {
-  const { typefaceId, setTypeface, resetTypeface } = useTheme();
+  const { preference, setTheme, typefaceId, setTypeface, resetTypeface } = useTheme();
   const track = useTrackAnalytics();
   // Unset preference keeps IBM Plex Sans (brand default) on every preset.
   const selectedId = typefaceId ?? DEFAULT_TYPEFACE_ID;
@@ -54,7 +62,7 @@ export default function AppearanceSettings() {
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
       <h3 className="text-xl font-semibold tracking-tight text-text-primary">Appearance</h3>
-      <p className="mt-1 text-sm text-text-secondary">Choose the font you see in the app</p>
+      <p className="mt-1 text-sm text-text-secondary">Choose the theme and font you see in the app</p>
 
       <section className="mt-8" aria-labelledby="appearance-visual-style-heading">
         <h4 id="appearance-visual-style-heading" className="text-base font-semibold text-text-primary">
@@ -62,6 +70,42 @@ export default function AppearanceSettings() {
         </h4>
 
         <div className="mt-3 divide-y divide-border border-y border-border">
+          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-text-primary">Theme</p>
+              <p className="mt-0.5 text-sm text-text-secondary">
+                Follow your system setting or pick light or dark mode.
+              </p>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Theme"
+              className="inline-flex shrink-0 items-center rounded-lg border border-border bg-secondary-bg/40 p-0.5"
+            >
+              {THEME_OPTIONS.map(option => {
+                const selected = preference === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={selected}
+                    className={cn(
+                      'cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                      'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring',
+                      selected
+                        ? 'bg-card-bg text-text-primary shadow-sm'
+                        : 'text-text-secondary hover:text-text-primary',
+                    )}
+                    onClick={() => setTheme(option.id)}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-text-primary">Typeface</p>

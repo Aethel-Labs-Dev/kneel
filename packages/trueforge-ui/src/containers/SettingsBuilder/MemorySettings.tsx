@@ -181,7 +181,10 @@ const MemorySettings = () => {
   return (
     <>
       <h3 className="text-xl font-semibold tracking-tight text-text-primary">Memory</h3>
-      <p className="mt-1 text-sm text-text-secondary">Personalize your conversations using past chats.</p>
+      <p className="mt-1 text-sm text-text-secondary">
+        Carry scoped corrections and preferences across sessions. Explicit reminders stay tied to your identity and
+        agent; background session ingestion runs only when configured by the host.
+      </p>
 
       {errorMessage ? (
         <p className="mt-3 rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
