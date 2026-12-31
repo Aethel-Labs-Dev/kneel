@@ -94,11 +94,16 @@
 }
 
 .kneel-start-heading {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+[data-slot='aui_thread-content']:has(> .new-agent-welcome) .kneel-composer-stack {
+  max-width: 36rem;
+  margin-inline: auto;
 }
 
 .kneel-start p {

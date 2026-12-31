@@ -9,7 +9,7 @@ export type OnboardingStepperProps = {
 export function OnboardingStepper({ steps, currentIndex }: OnboardingStepperProps) {
   return (
     <nav aria-label="Setup progress">
-      <ol className="flex items-center gap-4">
+      <ol className="flex items-stretch gap-4">
         {steps.map((label, index) => {
           const reached = index <= currentIndex;
           return (
@@ -20,7 +20,7 @@ export function OnboardingStepper({ steps, currentIndex }: OnboardingStepperProp
             >
               <span
                 className={cn(
-                  'truncate pl-[1.125rem] text-xs leading-[1.05rem]',
+                  'flex-1 pl-[1.125rem] text-xs leading-[1.05rem]',
                   reached ? 'text-text-primary font-medium' : 'text-text-secondary',
                 )}
               >

@@ -264,7 +264,7 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
   const newChatButton = (
     <ShellLink
       place={{ type: 'root' }}
-      aria-label="Start new session"
+      aria-label="New Session"
       aria-current={newChatSelected ? 'page' : undefined}
       className={auiButtonClass({
         variant: 'ghost',

@@ -11,7 +11,7 @@ export function ThreadListNewButton({ className, children, style, ...rest }: Thr
   return (
     <button
       type="button"
-      aria-label="Start new session"
+      aria-label="New Session"
       style={{ borderRadius: 'var(--thread-list-item-radius, 0.75rem)', ...style }}
       className={auiButtonClass({
         variant: 'ghost',

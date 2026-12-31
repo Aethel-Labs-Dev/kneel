@@ -53,6 +53,7 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
   const [baseUrl, setBaseUrl] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const apiKeyRef = useRef<HTMLInputElement>(null);
   const advancedSectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -126,11 +127,13 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
             selectedKey={selectedType}
             getKey={entry => entry.type}
             onSelect={entry => {
-              if (entry.type === selectedType) return;
-              setPickedType(entry.type);
-              setApiKey('');
-              setBaseUrl('');
-              setFormError(null);
+              if (entry.type !== selectedType) {
+                setPickedType(entry.type);
+                setApiKey('');
+                setBaseUrl('');
+                setFormError(null);
+              }
+              apiKeyRef.current?.scrollIntoView?.({ block: 'nearest' });
             }}
             disabled={fieldsDisabled}
             noDataPlaceholder={
@@ -146,8 +149,6 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
               />
             )}
           />
-
-          {!locked && !providers?.some(provider => provider.type === 'truefoundry') ? <AccountConnection /> : null}
 
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-3">
@@ -167,6 +168,7 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
               ) : null}
             </div>
             <input
+              ref={apiKeyRef}
               id="onboarding-api-key"
               type="password"
               autoComplete="off"
@@ -180,6 +182,8 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
               className={inputClassName}
             />
           </div>
+
+          {!locked && !providers?.some(provider => provider.type === 'truefoundry') ? <AccountConnection /> : null}
 
           <div ref={advancedSectionRef} className="flex flex-col gap-4">
             <button

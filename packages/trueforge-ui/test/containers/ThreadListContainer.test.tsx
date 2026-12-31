@@ -217,7 +217,7 @@ describe('ThreadListContainer', () => {
       expect(onSwitchToThread).toHaveBeenCalledWith('thread-2');
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start new session' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New Session' }));
     await waitFor(() => {
       expect(onSwitchToNewThread).toHaveBeenCalledTimes(1);
     });
@@ -257,7 +257,7 @@ describe('ThreadListContainer', () => {
     expect(screen.getByRole('button', { name: 'Draft chat' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Named chat' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Unsaved chat' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Start new session' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New Session' })).not.toBeInTheDocument();
     expect(screen.queryByText('New Chat')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Recent' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Chat History' })).not.toBeInTheDocument();

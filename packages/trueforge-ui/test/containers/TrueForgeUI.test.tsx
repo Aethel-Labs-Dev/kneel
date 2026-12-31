@@ -124,7 +124,7 @@ describe('TrueForgeUI', () => {
     await waitFor(() => {
       switch (layout) {
         case 'sidebar':
-          expect(screen.getByRole('button', { name: 'Start new session' })).toBeInTheDocument();
+          expect(screen.getByRole('button', { name: 'New Session' })).toBeInTheDocument();
           expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument();
           break;
         case 'drawer':
@@ -272,7 +272,7 @@ describe('TrueForgeUI', () => {
       expect(getMcp).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start new session' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New Session' }));
 
     await waitFor(() => {
       expect(getCapabilities).toHaveBeenCalledTimes(2);
@@ -483,7 +483,7 @@ describe('SidebarLayout', () => {
     expect(within(drawer).getByAltText('Acme')).toHaveAttribute('src', '/acme.svg');
     expect(within(drawer).getByText('Acme')).toBeInTheDocument();
     expect(within(drawer).getByRole('button', { name: 'Close navigation' })).toBeInTheDocument();
-    expect(within(drawer).getByRole('button', { name: 'Start new session' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'New Session' })).toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: 'Start new agent' })).not.toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: 'Sessions' })).not.toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: 'Schedules' })).not.toBeInTheDocument();
@@ -526,7 +526,7 @@ describe('SidebarLayout', () => {
 
     fireEvent.click(menu);
     fireEvent.click(
-      within(screen.getByRole('dialog', { name: 'Navigation' })).getByRole('button', { name: 'Start new session' }),
+      within(screen.getByRole('dialog', { name: 'Navigation' })).getByRole('button', { name: 'New Session' }),
     );
     expect(screen.queryByRole('dialog', { name: 'Navigation' })).not.toBeInTheDocument();
   });
@@ -665,7 +665,7 @@ describe('SidebarLayout', () => {
 
     expect(container.querySelector('aside img')).toHaveAttribute('src', '/acme.svg');
     expect(screen.getByText('Acme')).toBeInTheDocument();
-    const newChat = screen.getByRole('button', { name: 'Start new session' });
+    const newChat = screen.getByRole('button', { name: 'New Session' });
     expect(newChat).toBeInTheDocument();
     expect(newChat).toHaveTextContent('New Session');
     // Docs live under Schedules / mobile drawer — desktop rail footer omits them.
@@ -709,7 +709,7 @@ describe('SidebarLayout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start new agent' }));
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start new session' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New Session' }));
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open named chat' }));
@@ -761,7 +761,7 @@ describe('SidebarLayout', () => {
       </SlotsProvider>,
     );
 
-    const newChat = screen.getByRole('button', { name: 'Start new session' });
+    const newChat = screen.getByRole('button', { name: 'New Session' });
     const newAgent = screen.getByRole('button', { name: 'Start new agent' });
     expect(newChat).toHaveAttribute('aria-current', 'page');
     expect(newAgent).not.toHaveAttribute('aria-current');
@@ -783,7 +783,7 @@ describe('SidebarLayout', () => {
 
     fireEvent.click(newAgent);
     const selectedNewAgent = await screen.findByRole('button', { name: 'Start new agent' });
-    const deselectedNewChat = screen.getByRole('button', { name: 'Start new session' });
+    const deselectedNewChat = screen.getByRole('button', { name: 'New Session' });
     expect(selectedNewAgent).toHaveAttribute('aria-current', 'page');
     expect(deselectedNewChat).not.toHaveAttribute('aria-current');
     const config = await screen.findByRole('dialog', { name: 'Agent Config' });
