@@ -3,6 +3,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import { useCallback, useId, useMemo, useRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
@@ -82,25 +83,6 @@ function repairTrailingOpenUiFence(content: string): string {
     return content;
   }
   return `${prefix.trimEnd()}\n\n${content.slice(start)}`;
-}
-
-/** Keep assistant single line breaks visible without turning blank-line paragraphs into one block. */
-export function preserveSingleLineBreaks(content: string): string {
-  const parts = content.split(/(```[\s\S]*?```|~~~[\s\S]*?~~~)/g);
-  return parts
-    .map((part, index) => {
-      if (index % 2 === 1) {
-        return part;
-      }
-      const openFence = part.search(/(^|\n)(`{3,}|~{3,})/);
-      if (openFence === -1) {
-        return part.replace(/([^\n])\n(?!\n)/g, '$1  \n');
-      }
-      const prefix = part.slice(0, openFence);
-      const fence = part.slice(openFence);
-      return `${prefix.replace(/([^\n])\n(?!\n)/g, '$1  \n')}${fence}`;
-    })
-    .join('');
 }
 
 function makeComponents(opts: {
@@ -256,7 +238,7 @@ function makeComponents(opts: {
   };
 }
 
-const REMARK_PLUGINS = [remarkGfm];
+const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
 
 export function Markdown({
   content,
@@ -297,9 +279,7 @@ export function Markdown({
   );
   const previewHtml = assistantOutput && openFile != null && turnId != null ? openHtml : undefined;
   const sessionOutputId = assistantOutput && openFile != null && turnId != null ? previewId : undefined;
-  const renderedContent = preserveSingleLineBreaks(
-    assistantOutput && isStreaming !== true ? repairTrailingOpenUiFence(content) : content,
-  );
+  const renderedContent = assistantOutput && isStreaming !== true ? repairTrailingOpenUiFence(content) : content;
 
   // Ref keeps `components` stable while the active fence grows so completed Prism trees do not remount.
   const activeFenceCodeRef = useRef<string | null>(null);

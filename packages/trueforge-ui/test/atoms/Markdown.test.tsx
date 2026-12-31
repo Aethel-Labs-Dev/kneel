@@ -5,12 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExternalUrlConfirmProvider, MarkdownExternalLink } from '@/atoms/externalUrlConfirm.js';
 import { EXTERNAL_URL_TRUST_STORAGE_KEY } from '@/atoms/externalUrlTrust.js';
-import {
-  LARGE_STREAMING_FENCE_CHARS,
-  Markdown,
-  getActiveStreamingFenceCode,
-  preserveSingleLineBreaks,
-} from '@/atoms/Markdown.js';
+import { LARGE_STREAMING_FENCE_CHARS, Markdown, getActiveStreamingFenceCode } from '@/atoms/Markdown.js';
 import type { SyntaxHighlighterProps } from '@/atoms/SyntaxHighlighter.js';
 import {
   FilePreviewTurnScope,
@@ -64,21 +59,6 @@ describe('getActiveStreamingFenceCode', () => {
   it('returns the body of the final unmatched fence', () => {
     const body = 'x'.repeat(100);
     expect(getActiveStreamingFenceCode(`intro\n\n\`\`\`json\n${body}`)).toBe(body);
-  });
-});
-
-describe('preserveSingleLineBreaks', () => {
-  it('keeps single line breaks and leaves paragraphs and fences intact', () => {
-    expect(preserveSingleLineBreaks('Summary: one\nSeverity: High\nNext check: logs')).toBe(
-      'Summary: one  \nSeverity: High  \nNext check: logs',
-    );
-    expect(preserveSingleLineBreaks('First paragraph.\n\nSecond paragraph.')).toBe(
-      'First paragraph.\n\nSecond paragraph.',
-    );
-    expect(preserveSingleLineBreaks('Intro\n```js\nconst x = 1;\nconst y = 2;\n```\nOutro')).toBe(
-      'Intro  \n```js\nconst x = 1;\nconst y = 2;\n```\nOutro',
-    );
-    expect(preserveSingleLineBreaks('```mermaid\ngraph TD\n  A-->B')).toBe('```mermaid\ngraph TD\n  A-->B');
   });
 });
 
