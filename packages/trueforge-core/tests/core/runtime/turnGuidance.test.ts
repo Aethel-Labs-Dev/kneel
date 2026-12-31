@@ -18,6 +18,30 @@ describe('turn guidance', () => {
     expect(hint).not.toContain('private result');
   });
 
+  it('detects repeated observations across multi-step or batched calls in the same turn', () => {
+    const other: ChatCompletionMessageParam[] = [
+      {
+        role: 'assistant',
+        tool_calls: [{ id: 'other', type: 'function', function: { name: 'list', arguments: '{}' } }],
+      },
+      { role: 'tool', tool_call_id: 'other', content: 'files' },
+    ];
+    expect(turnGuidance([...exchange('a'), ...other, ...exchange('b')], false, false)).toContain('Two identical');
+
+    const batch: ChatCompletionMessageParam[] = [
+      {
+        role: 'assistant',
+        tool_calls: [
+          { id: 'a1', type: 'function', function: { name: 'read', arguments: '{}' } },
+          { id: 'a2', type: 'function', function: { name: 'list', arguments: '{}' } },
+        ],
+      },
+      { role: 'tool', tool_call_id: 'a1', content: 'private result' },
+      { role: 'tool', tool_call_id: 'a2', content: 'files' },
+    ];
+    expect(turnGuidance([...batch, ...exchange('b')], false, false)).toContain('Two identical');
+  });
+
   it('ignores replay, changed inputs, new evidence and intervening user messages', () => {
     for (const second of [exchange('a'), exchange('b', '{"x":1}'), exchange('b', '{}', 'updated')]) {
       expect(turnGuidance([...exchange('a'), ...second], false, false)).toBe('');

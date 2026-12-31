@@ -8,32 +8,61 @@ export const WORKING_METHOD = [
   'Check the result against the original request. Distinguish verified outcomes from assumptions and name any checks you could not run. Follow the requested output format.',
 ].join('\n');
 
-// Compare only the two latest single-call exchanges. Never promote tool text into instructions.
+// Compare tool observations since the last user turn, ignoring replayed tool_call_ids.
+// Never promote tool text into instructions.
 export function repeatedObservation(messages: readonly ChatCompletionMessageParam[]): boolean {
-  const [first, result, next, latest] = messages.slice(-4);
-  if (
-    first?.role !== 'assistant' ||
-    next?.role !== 'assistant' ||
-    result?.role !== 'tool' ||
-    latest?.role !== 'tool' ||
-    first.tool_calls?.length !== 1 ||
-    next.tool_calls?.length !== 1
-  ) {
+  let turnStart = 0;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.role === 'user') {
+      turnStart = index + 1;
+      break;
+    }
+  }
+  const turnMessages = messages.slice(turnStart);
+
+  let trailingStart = turnMessages.length;
+  while (trailingStart > 0 && turnMessages[trailingStart - 1]?.role === 'tool') {
+    trailingStart -= 1;
+  }
+  if (trailingStart === turnMessages.length) {
     return false;
   }
-  const a = first.tool_calls[0];
-  const b = next.tool_calls[0];
-  return (
-    a?.type === 'function' &&
-    b?.type === 'function' &&
-    a.id !== b.id &&
-    a.id === result.tool_call_id &&
-    b.id === latest.tool_call_id &&
-    a.function.name === b.function.name &&
-    a.function.arguments === b.function.arguments &&
-    typeof result.content === 'string' &&
-    result.content === latest.content
-  );
+
+  const callsById = new Map<string, { name: string; arguments: string }>();
+  for (const message of turnMessages) {
+    if (message.role !== 'assistant' || !message.tool_calls) {
+      continue;
+    }
+    for (const call of message.tool_calls) {
+      if (call.type === 'function') {
+        callsById.set(call.id, { name: call.function.name, arguments: call.function.arguments });
+      }
+    }
+  }
+
+  const seenIds = new Set<string>();
+  const earlierObservations = new Set<string>();
+  for (let index = 0; index < turnMessages.length; index += 1) {
+    const message = turnMessages[index];
+    if (message?.role !== 'tool' || typeof message.content !== 'string') {
+      continue;
+    }
+    if (seenIds.has(message.tool_call_id)) {
+      continue;
+    }
+    seenIds.add(message.tool_call_id);
+    const call = callsById.get(message.tool_call_id);
+    if (!call) {
+      continue;
+    }
+    const signature = JSON.stringify([call.name, call.arguments, message.content]);
+    if (index < trailingStart) {
+      earlierObservations.add(signature);
+    } else if (earlierObservations.has(signature)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function turnGuidance(
