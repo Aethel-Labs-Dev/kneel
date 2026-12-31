@@ -23,6 +23,7 @@ import {
   toolCallGroupKeysForPart,
 } from '../utils/parallelToolGroups.js';
 import { loaderActivityKey, loaderActivityProgress, resolveLoaderLabel } from '../utils/resolveActivityLabel.js';
+import { RECOVERY_CHECKPOINT_PART } from '../utils/timelineInspector.js';
 import { consecutiveReadGroups } from '../utils/toolActivitySummary.js';
 import { ASK_USER_TOOL_NAME, savedPushArtifacts } from '../utils/toolCallParsing.js';
 import { AgentStepsGroup } from './AgentStepsContainer.js';
@@ -124,7 +125,7 @@ export function AssistantMessageContainer() {
   );
   const groupBy = (part: PartState, _context: GroupByContext): readonly `group-${string}`[] | null => {
     const index = parts.findIndex(p => p === part);
-    if (index === -1 || (part.type === 'data' && part.name === 'kneel-recovery')) return null;
+    if (index === -1 || (part.type === 'data' && part.name === RECOVERY_CHECKPOINT_PART)) return null;
 
     if (part.type === 'text' && index >= cutIndex) {
       return null;
@@ -210,10 +211,12 @@ export function AssistantMessageContainer() {
                 case 'image':
                   return <AssistantLeafPartContainer part={part} />;
                 case 'data':
-                  if (part.name === 'kneel-recovery') {
+                  if (part.name === RECOVERY_CHECKPOINT_PART) {
                     return (
                       <p
                         role="status"
+                        data-timeline-recovery
+                        tabIndex={-1}
                         className="my-2 border-y border-border py-1.5 text-xs font-medium text-text-secondary"
                       >
                         Recovered from here

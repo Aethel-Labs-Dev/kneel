@@ -1,8 +1,13 @@
 'use client';
 
-import type { RespondToToolApprovalOptions } from '@truefoundry/trueforge-assistant-ui-runtime';
+import {
+  useTrueForgeRespondToToolApproval,
+  type RespondToToolApprovalOptions,
+} from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useCallback, useMemo, useState } from 'react';
 
+import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
+import { AnalyticsEvents } from '../analytics/events.js';
 import type { ApprovalOption } from '../atoms/ToolApprovalBar.js';
 
 import {
@@ -157,4 +162,25 @@ export function ToolApprovalContainer({
       onReasonSubmit={onReasonSubmit}
     />
   );
+}
+
+export function TrackedToolApproval({
+  nested,
+  ...props
+}: Omit<ToolApprovalContainerProps, 'onRespond'> & { nested: boolean }) {
+  const respond = useTrueForgeRespondToToolApproval();
+  const track = useTrackAnalytics();
+
+  async function handleRespond(response: RespondToToolApprovalOptions) {
+    track(AnalyticsEvents.Tool.APPROVAL_RESOLVED, {
+      tool_name: props.toolName,
+      option_id: response.optionId ?? (response.approved ? '__allow' : '__deny'),
+      approved: response.approved,
+      has_reason: response.reason != null && response.reason.trim().length > 0,
+      nested,
+    });
+    await respond(response);
+  }
+
+  return <ToolApprovalContainer {...props} onRespond={handleRespond} />;
 }

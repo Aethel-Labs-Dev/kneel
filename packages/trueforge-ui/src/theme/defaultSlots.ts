@@ -141,6 +141,7 @@ import {
 } from '../atoms/ThreadListMisc.js';
 import { ThreadListRow } from '../atoms/ThreadListRow.js';
 import { MessageGroup, ThreadComposerAreaShell, ThreadRootShell, ThreadViewportShell } from '../atoms/ThreadShell.js';
+import { TimelineInspector } from '../atoms/TimelineInspector.js';
 import { Toast, ToastStack } from '../atoms/Toast.js';
 import { ToolApprovalBar } from '../atoms/ToolApprovalBar.js';
 import { ToolCallCard } from '../atoms/ToolCallCard.js';
@@ -283,6 +284,7 @@ export const defaultSlots = {
   ToolCallCard,
   ToolCallContentBlock,
   ToolApprovalBar,
+  TimelineInspector,
   ToolGroupCard,
   StepTree,
   StepTreeItem,

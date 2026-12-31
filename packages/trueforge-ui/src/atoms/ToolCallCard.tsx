@@ -105,9 +105,10 @@ export function ToolCallCard({
       ref={rootRef}
       data-slot="tool-activity"
       data-approval-id={approvalId}
+      tabIndex={approvalId ? -1 : undefined}
       className={cn(
         'aui-tool-call-card my-1 flex min-w-0 flex-col rounded-md border border-border/60 bg-primary-bg px-2 py-1',
-        (approvalId != null || highlightCard) && 'border-border',
+        (hasApproval || highlightCard) && 'border-border',
         isFlashing && 'aui-approval-flash',
         className,
       )}

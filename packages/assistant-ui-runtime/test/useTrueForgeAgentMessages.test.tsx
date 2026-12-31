@@ -2658,7 +2658,11 @@ describe('useTrueForgeAgentMessages', () => {
       // Reconnect via subscribe recovers; create-stream error is not surfaced.
       expect(onError).not.toHaveBeenCalled();
       const assistant = result.current.messages.find(message => message.role === 'assistant');
-      expect(assistant?.content).toContainEqual({ type: 'data', name: 'kneel-recovery', data: null });
+      expect(assistant?.content).toContainEqual({
+        type: 'data',
+        name: 'kneel-recovery',
+        data: { recoveredAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) },
+      });
       expect(resumeTurnStream).toHaveBeenCalledWith(
         mockServer,
         'session-1',

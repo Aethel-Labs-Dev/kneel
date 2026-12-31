@@ -8,7 +8,13 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Component
 const VIEWPORT_SELECTOR = '[data-slot="aui_thread-viewport"]';
 export const VIRTUAL_TIMELINE_THRESHOLD = 40;
 
-export function VirtualTimeline({ Message }: { Message: ComponentType }) {
+export function VirtualTimeline({
+  Message,
+  focusedMessageId,
+}: {
+  Message: ComponentType;
+  focusedMessageId?: string | undefined;
+}) {
   // The list subscribes to its structure. Each message provider subscribes to
   // its own content, so a token arriving in the tail doesn't update the list.
   const messageKey = useAuiState(s => s.thread.messages.map(message => message.id).join('\u0000'));
@@ -29,6 +35,7 @@ export function VirtualTimeline({ Message }: { Message: ComponentType }) {
     const pending = new Set(pendingKeys ? pendingKeys.split('\u0000') : []);
     return ids.flatMap((id, index) => (pending.has(id) ? [index] : []));
   }, [ids, pendingKeys]);
+  const focusedIndex = focusedMessageId === undefined ? -1 : ids.indexOf(focusedMessageId);
   const listRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<HTMLElement | null>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
@@ -52,9 +59,11 @@ export function VirtualTimeline({ Message }: { Message: ComponentType }) {
     (range: Range) => {
       // Keep pending decisions mounted so the inspector can focus them directly,
       // even when their message is outside the visible window.
-      return [...new Set([...defaultRangeExtractor(range), ...pendingIndices])].sort((a, b) => a - b);
+      const indices = [...defaultRangeExtractor(range), ...pendingIndices];
+      if (focusedIndex >= 0) indices.push(focusedIndex);
+      return [...new Set(indices)].sort((a, b) => a - b);
     },
-    [pendingIndices],
+    [focusedIndex, pendingIndices],
   );
   const virtualizer = useVirtualizer({
     count: ids.length,
@@ -79,6 +88,8 @@ export function VirtualTimeline({ Message }: { Message: ComponentType }) {
           key={item.key}
           ref={virtualizer.measureElement}
           data-index={item.index}
+          data-timeline-message-id={ids[item.index]}
+          tabIndex={-1}
           className="absolute inset-x-0 top-0"
           style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
         >

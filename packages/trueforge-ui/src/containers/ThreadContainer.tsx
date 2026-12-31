@@ -1,7 +1,7 @@
 'use client';
 
 import { ThreadPrimitive, useAuiState } from '@assistant-ui/react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { preloadMarkdownOpenUI } from '../atoms/Markdown.js';
 import { FilePreviewBoundary } from '../filePreview/FilePreviewContext.js';
 import { ComposerBusyProvider } from '../hooks/useComposerBusyState.js';
@@ -9,6 +9,7 @@ import { useSyncThreadListLastTurnStatus } from '../hooks/useSyncThreadListLastT
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { isNewChatView } from '../utils/isNewChatView.js';
+import type { TimelineInspectorTarget } from '../utils/timelineInspector.js';
 import { ApprovalFocusProvider } from './approvalFocus.js';
 import { AssistantMessageContainer } from './AssistantMessageContainer.js';
 import { FilePreviewHost } from './FilePreviewHost.js';
@@ -16,6 +17,7 @@ import { HistoryLoaderContainer } from './HistoryLoaderContainer.js';
 import { ResumeUnavailableContainer } from './ResumeUnavailableContainer.js';
 import { SessionArtifactsContainer } from './SessionArtifactsContainer.js';
 import { SessionArtifactsLiveRunTracker } from './SessionArtifactsLiveRunTracker.js';
+import { TimelineInspectorContainer } from './TimelineInspectorContainer.js';
 import { UserEditComposerContainer } from './UserEditComposerContainer.js';
 import { UserMessageContainer } from './UserMessageContainer.js';
 import { VIRTUAL_TIMELINE_THRESHOLD, VirtualTimeline } from './VirtualTimeline.js';
@@ -23,8 +25,16 @@ import { VIRTUAL_TIMELINE_THRESHOLD, VirtualTimeline } from './VirtualTimeline.j
 export { isNewChatView } from '../utils/isNewChatView.js';
 
 /** Mount-only lift. Keyed by message.id via ThreadPrimitive.Messages — not content (streaming). */
-function AnimatedMessageShell({ children }: { children: ReactNode }) {
-  return <div className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both duration-200">{children}</div>;
+function AnimatedMessageShell({ children, messageId }: { children: ReactNode; messageId: string }) {
+  return (
+    <div
+      data-timeline-message-id={messageId}
+      tabIndex={-1}
+      className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both duration-200"
+    >
+      {children}
+    </div>
+  );
 }
 
 function ThreadMessage({ isEditing }: { isEditing: boolean }) {
@@ -66,6 +76,29 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
   const isEmpty = useAuiState(isNewChatView);
   const isLoading = useAuiState(s => s.thread.isLoading);
   const remoteId = useAuiState(s => s.threadListItem.remoteId);
+  const threadId = useAuiState(s => s.threadListItem.id);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [jump, setJump] = useState<{ threadId: string; target: TimelineInspectorTarget } | null>(null);
+  const target = jump && jump.threadId === threadId ? jump.target : undefined;
+
+  useEffect(() => {
+    if (!target) return;
+    const frame = requestAnimationFrame(() => {
+      const rows = viewportRef.current?.querySelectorAll<HTMLElement>('[data-timeline-message-id]');
+      const row = rows && Array.from(rows).find(element => element.dataset.timelineMessageId === target.messageId);
+      if (!row) return;
+      const recovery = target.recovery ? row.querySelector<HTMLElement>('[data-timeline-recovery]') : null;
+      const approval = target.approvalId
+        ? Array.from(row.querySelectorAll<HTMLElement>('[data-approval-id]')).find(
+            element => element.dataset.approvalId === target.approvalId,
+          )
+        : null;
+      const destination = recovery ?? approval ?? row;
+      destination.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      destination.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
   const messageCount = useAuiState(s => s.thread.messages.length);
   // Skeleton only while a thread that has no messages yet is loading.
   const showMessageSkeleton = isLoading && messageCount === 0;
@@ -88,7 +121,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
               <div data-slot="aui_file-preview-row" className="relative flex min-h-0 w-full min-w-0 flex-1">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                   <ThreadPrimitive.Viewport asChild autoScroll scrollToBottomOnRunStart={false}>
-                    <ThreadViewportShell isEmpty={isEmpty}>
+                    <ThreadViewportShell ref={viewportRef} isEmpty={isEmpty}>
                       {isEmpty && <WelcomeScreen heading={welcomeHeading} />}
                       {isEmpty && !showMessageSkeleton && composer}
                       {showMessageSkeleton ? (
@@ -99,11 +132,15 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
                             <HistoryLoaderContainer />
                             <MessageGroup>
                               {messageCount >= VIRTUAL_TIMELINE_THRESHOLD ? (
-                                <VirtualTimeline key={remoteId} Message={VirtualThreadMessage} />
+                                <VirtualTimeline
+                                  key={remoteId}
+                                  Message={VirtualThreadMessage}
+                                  focusedMessageId={target?.messageId}
+                                />
                               ) : (
                                 <ThreadPrimitive.Messages>
                                   {({ message }) => (
-                                    <AnimatedMessageShell>
+                                    <AnimatedMessageShell messageId={message.id}>
                                       <ThreadMessage
                                         isEditing={message.role === 'user' && message.composer.isEditing}
                                       />
@@ -126,6 +163,12 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
                         <ThreadPrimitive.ScrollToBottom asChild>
                           <ScrollToBottomButton />
                         </ThreadPrimitive.ScrollToBottom>
+                        {!showMessageSkeleton && (
+                          <TimelineInspectorContainer
+                            key={threadId}
+                            onNavigate={entry => setJump({ threadId, target: entry })}
+                          />
+                        )}
                         {composer}
                       </ThreadComposerAreaShell>
                     </div>

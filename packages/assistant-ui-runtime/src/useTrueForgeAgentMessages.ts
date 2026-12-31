@@ -522,7 +522,9 @@ export function useTrueForgeAgentMessages({
   const [isLoadingOlderHistory, setIsLoadingOlderHistory] = useState(false);
   const [loadRetryTrigger, setLoadRetryTrigger] = useState(0);
   const [resumeUnavailable, setResumeUnavailable] = useState(false);
-  const [recoveryPoints, setRecoveryPoints] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [recoveryPoints, setRecoveryPoints] = useState<ReadonlyMap<string, { index: number; recoveredAt: string }>>(
+    () => new Map(),
+  );
 
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
@@ -603,17 +605,24 @@ export function useTrueForgeAgentMessages({
 
   const messages = useMemo(() => {
     const projected = projectSessionMessages(snapshot, projectOptions);
-    if (recoveryPoints.size === 0) return projected;
+    if (recoveryPoints.size === 0) {
+      return projected;
+    }
     return projected.map(message => {
-      if (message.role !== 'assistant') return message;
+      if (message.role !== 'assistant') {
+        return message;
+      }
       const turnId = message.metadata.custom[MESSAGE_CUSTOM_KEY.TURN_ID];
-      const index = recoveryPoints.get(typeof turnId === 'string' ? turnId : message.id.replace(/-assistant$/, ''));
-      if (index == null) return message;
+      const point = recoveryPoints.get(typeof turnId === 'string' ? turnId : message.id.replace(/-assistant$/, ''));
+      if (point == null) {
+        return message;
+      }
+      const { index, recoveredAt } = point;
       return {
         ...message,
         content: [
           ...message.content.slice(0, index),
-          { type: 'data' as const, name: 'kneel-recovery', data: null },
+          { type: 'data' as const, name: 'kneel-recovery', data: { recoveredAt } },
           ...message.content.slice(index),
         ],
       };
@@ -661,6 +670,15 @@ export function useTrueForgeAgentMessages({
         let subscribeCursor = cursorForTurn(snapshotRef.current, turnIdRef.current);
         let useSubscribe = false;
         let recoveryPoint: { turnId: string; index: number } | undefined;
+        const publishRecoveredCheckpoint = () => {
+          if (recoveryPoint == null) {
+            return;
+          }
+          const { turnId, index } = recoveryPoint;
+          const recoveredAt = new Date().toISOString();
+          setRecoveryPoints(previous => new Map(previous).set(turnId, { index, recoveredAt }));
+          recoveryPoint = undefined;
+        };
         let consecutiveFailures = 0;
         // Inclusive resume replays the message shell and every delta already seen.
         // Only a cursor delivered more times than on any earlier attempt counts as
@@ -781,11 +799,7 @@ export function useTrueForgeAgentMessages({
                 if (streamGeneration !== streamGenerationRef.current) {
                   return;
                 }
-                if (recoveryPoint) {
-                  const { turnId, index } = recoveryPoint;
-                  setRecoveryPoints(previous => new Map(previous).set(turnId, index));
-                  recoveryPoint = undefined;
-                }
+                publishRecoveredCheckpoint();
                 applyStreamUpdate(update);
               }
               return;
@@ -820,7 +834,7 @@ export function useTrueForgeAgentMessages({
               consecutiveFailures += 1;
               flushPendingStreamUpdate();
               const turnId = turnIdRef.current;
-              if (turnId != null && !recoveryPoint) {
+              if (!recoveryPoint) {
                 const checkpoint = projectSessionMessages(snapshotRef.current, projectOptions).findLast(
                   message =>
                     message.role === 'assistant' &&

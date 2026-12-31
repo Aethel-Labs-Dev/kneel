@@ -9,11 +9,9 @@ import {
   type ToolCallMessagePartComponent,
   type ToolCallMessagePartProps,
 } from '@assistant-ui/react';
-import { useTrueForgeApprovals, useTrueForgeRespondToToolApproval } from '@truefoundry/trueforge-assistant-ui-runtime';
+import { useTrueForgeApprovals } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useCallback, useState } from 'react';
 
-import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
-import { AnalyticsEvents } from '../analytics/events.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import {
   isCodeModeGroupPart,
@@ -51,7 +49,7 @@ import { CodeModeGroupContainer } from './CodeModeGroupContainer.js';
 import { NestedApprovalBridgeContext, useNestedApprovalBridge } from './nestedApprovalBridge.js';
 import { SandboxToolCallContainer } from './SandboxToolCallContainer.js';
 import { useSessionReplay } from './sessionReplayContext.js';
-import { ToolApprovalContainer } from './ToolApprovalContainer.js';
+import { TrackedToolApproval } from './ToolApprovalContainer.js';
 import { ToolCallContentBlockContainer } from './ToolCallContentBlockContainer.js';
 import { ToolGroupContainer } from './ToolGroupContainer.js';
 
@@ -122,37 +120,19 @@ function NestedSubAgentAssistantMessage() {
 
 function ToolApprovalSlot({ part }: { part: ToolCallMessagePartProps }) {
   const isNestedReadonly = useNestedApprovalBridge();
-  const respondToApproval = useTrueForgeRespondToToolApproval();
   const { pending: pendingApprovals } = useTrueForgeApprovals();
-  // Fire here (not the bar atom) so nested + optionId/approved mapping stay correct.
-  const track = useTrackAnalytics();
   const approval = part.approval;
   if (approval == null) return null;
-  const pendingApproval = pendingApprovals.find(pending => pending.approvalId === approval.id);
-  const supportsSessionPolicy = pendingApproval?.policyTarget != null;
-
-  const onRespond = async (response: Parameters<typeof respondToApproval>[0]) => {
-    track(AnalyticsEvents.Tool.APPROVAL_RESOLVED, {
-      tool_name: part.toolName,
-      option_id: response.optionId ?? (response.approved ? '__allow' : '__deny'),
-      approved: response.approved,
-      has_reason: response.reason != null && response.reason.trim().length > 0,
-      nested: isNestedReadonly,
-    });
-    await respondToApproval({
-      ...response,
-      approvalId: approval.id,
-    });
-  };
+  const pending = pendingApprovals.find(item => item.approvalId === approval.id);
 
   return (
-    <ToolApprovalContainer
+    <TrackedToolApproval
       approvalId={approval.id}
       toolName={part.toolName}
       argsText={part.argsText}
-      supportsSessionPolicy={supportsSessionPolicy}
-      expiresAt={pendingApproval?.expiresAt}
-      onRespond={onRespond}
+      supportsSessionPolicy={pending?.policyTarget != null}
+      expiresAt={pending?.expiresAt}
+      nested={isNestedReadonly}
     />
   );
 }
@@ -328,7 +308,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
         resultJson={resultJson}
         diffSlot={diff ? <ToolCallContentBlockContainer title="Diff" content={diff} isDiff /> : undefined}
         approvalSlot={showApproval ? <ToolApprovalSlot part={part} /> : undefined}
-        approvalId={showApproval ? part.approval?.id : undefined}
+        approvalId={part.approval?.id}
       />
     );
   }
@@ -357,7 +337,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
           mcpServerName={mcpServer}
           {...slots}
           approvalSlot={showApproval ? <ToolApprovalSlot part={part} /> : undefined}
-          approvalId={showApproval ? part.approval?.id : undefined}
+          approvalId={part.approval?.id}
         />
       );
     }
@@ -384,7 +364,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
         mcpServerName={mcpServer}
         {...slots}
         approvalSlot={showApproval ? <ToolApprovalSlot part={part} /> : undefined}
-        approvalId={showApproval ? part.approval?.id : undefined}
+        approvalId={part.approval?.id}
       />
     );
   }
@@ -411,7 +391,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
       showResponseLine={status !== 'running' && resultDisplay.data !== undefined}
       {...slots}
       approvalSlot={showApproval ? <ToolApprovalSlot part={part} /> : undefined}
-      approvalId={showApproval ? part.approval?.id : undefined}
+      approvalId={part.approval?.id}
     />
   );
 };
