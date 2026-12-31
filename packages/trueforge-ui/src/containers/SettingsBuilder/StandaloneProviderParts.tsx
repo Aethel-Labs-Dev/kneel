@@ -4,6 +4,7 @@ import { Button } from '../../atoms/primitives/Button.js';
 import { Tooltip } from '../../atoms/primitives/Tooltip.js';
 import { Icon } from '../../icons/Icon.js';
 import type { ModelEntry, ModelProviderBase } from '../../server/types.js';
+import { modelProviderDisplayName } from '../../utils/modelProviderDisplayName.js';
 import { GUARD_TOOLTIP } from './ConfiguredModelRows.js';
 
 type StandaloneProviderActionsProps = {
@@ -34,8 +35,8 @@ export const StandaloneProviderActions = ({
       size="small"
       className="text-[0.8125rem]"
       type="button"
-      aria-label={`Edit ${provider.name}`}
-      title={`Edit ${provider.name}`}
+      aria-label={`Edit ${modelProviderDisplayName(provider.name)}`}
+      title={`Edit ${modelProviderDisplayName(provider.name)}`}
       disabled={busy}
       onClick={() => onEdit(provider)}
     >

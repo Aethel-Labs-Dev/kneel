@@ -12,7 +12,7 @@ import { SelectableList } from '../../atoms/primitives/SelectableList.js';
 import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { useCatalogServer } from '../../server/ServerContext.js';
-import type { CreateModelProviderRequest } from '../../server/types.js';
+import type { CreateModelProviderRequest, ModelProviderCatalogEntry } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { modelProviderDisplayName } from '../../utils/modelProviderDisplayName.js';
@@ -106,6 +106,16 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
     }
   };
 
+  function handleProviderSelect(entry: ModelProviderCatalogEntry) {
+    if (entry.type !== selectedType) {
+      setPickedType(entry.type);
+      setApiKey('');
+      setBaseUrl('');
+      setFormError(null);
+    }
+    apiKeyRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }
+
   const fieldsDisabled = busy || locked;
 
   return (
@@ -126,15 +136,7 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
             items={providers ?? []}
             selectedKey={selectedType}
             getKey={entry => entry.type}
-            onSelect={entry => {
-              if (entry.type !== selectedType) {
-                setPickedType(entry.type);
-                setApiKey('');
-                setBaseUrl('');
-                setFormError(null);
-              }
-              apiKeyRef.current?.scrollIntoView?.({ block: 'nearest' });
-            }}
+            onSelect={handleProviderSelect}
             disabled={fieldsDisabled}
             noDataPlaceholder={
               <p className="text-text-secondary p-6 text-center text-sm">

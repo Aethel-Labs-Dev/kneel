@@ -84,7 +84,7 @@ describe('ModelSettings custom provider editing', () => {
               supportedReasoningEfforts: ['low', 'high'],
             },
           ],
-          listModelProviders: async () => [customProvider, builtInProvider],
+          listModelProviders: async () => [customProvider, { ...builtInProvider, name: 'openai' }],
           createModelProvider: vi.fn(),
           updateModelProvider,
         },
