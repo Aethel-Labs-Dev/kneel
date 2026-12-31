@@ -1,6 +1,10 @@
 # Kneel
 
-Workspace admins can choose **Connect Grok with OpenRouter** during setup or under **Settings → Models**. After authorizing on OpenRouter, choose **Finish connecting** in Kneel. The available Grok chat models appear in the model picker. Use **Edit** on the OpenRouter provider and expand a model’s **Advanced** settings to change its context length, output limit or reasoning effort. This connection shares the OpenRouter account’s credits with the workspace. The direct xAI API key option is also available.
+Run `npm install` once, then `npm run desktop` to open Kneel as a desktop window. The desktop shell starts the local server and UI when they are not already running.
+
+Connect any model provider under **Settings → Models** to start. Tools are optional.
+
+Direct xAI and OpenRouter remain available alongside the other providers. For a direct xAI key, configure **xAI** in Models or during onboarding. For OpenRouter, choose **Connect OpenRouter**, authorize the account, then choose **Finish connecting** in Kneel. That flow imports eligible OpenRouter chat models that output text and support tools, including free models when the account can use them. Grok is optional. Use **Edit** on a provider and expand a model’s **Advanced** settings to change its context length, output limit or reasoning effort. OpenRouter usage is billed to the connected OpenRouter account.
 
 ## Controlled recovery demo
 

@@ -1,6 +1,7 @@
 /trueforge/
 /staged/
 node_modules/
+/node_modules/
 
 /trueforge-baseline/
 /*.log
