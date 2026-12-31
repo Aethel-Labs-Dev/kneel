@@ -12,7 +12,12 @@ test('same-origin Kneel URLs reuse the main desktop window', () => {
   assert.equal(shouldReuseMainWindow('not a url'), false);
 });
 
-test('local desktop startup can use the current frontend source', () => {
+test('local desktop startup can use the current frontend source', t => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  assert.equal(existsSync(path.join(root, 'trueforge', 'packages', 'frontend', 'src', 'main.tsx')), true);
+  const app = path.join(root, 'trueforge');
+  if (!existsSync(app)) {
+    t.skip('The launcher-only checkout does not include the keel app under trueforge/');
+    return;
+  }
+  assert.equal(existsSync(path.join(app, 'packages', 'frontend', 'src', 'main.tsx')), true);
 });
