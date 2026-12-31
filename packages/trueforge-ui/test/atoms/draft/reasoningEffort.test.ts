@@ -33,9 +33,11 @@ describe('resolveReasoningEffort', () => {
     expect(resolveReasoningEffort(['low', 'high'], 'medium')).toBe('high');
   });
 
-  it('defaults to "medium" when the model offers it', () => {
-    expect(resolveReasoningEffort(['none', 'low', 'medium', 'high'], undefined)).toBe('medium');
-    expect(resolveReasoningEffort(['low', 'medium', 'high'], 'bogus')).toBe('medium');
+  it('selects the highest advertised level without overriding a supported choice', () => {
+    expect(resolveReasoningEffort(['high', 'low', 'medium'], undefined)).toBe('high');
+    expect(resolveReasoningEffort(['low', 'medium', 'high'], 'bogus')).toBe('high');
+    expect(resolveReasoningEffort(['xhigh', 'max', 'high'], undefined)).toBe('max');
+    expect(resolveReasoningEffort(['medium', 'max'], 'medium')).toBe('medium');
   });
 
   it('defaults to "high" before "low", and to "low" when neither "medium" nor "high" is offered', () => {
@@ -43,8 +45,8 @@ describe('resolveReasoningEffort', () => {
     expect(resolveReasoningEffort(['none', 'minimal', 'low'], 'bogus')).toBe('low');
   });
 
-  it('defaults to the lowest non-"none" effort when no preferred effort is offered, skipping "none"', () => {
-    expect(resolveReasoningEffort(['none', 'minimal', 'xhigh'], undefined)).toBe('minimal');
+  it('recognizes xhigh without assuming max is supported', () => {
+    expect(resolveReasoningEffort(['none', 'minimal', 'xhigh'], undefined)).toBe('xhigh');
   });
 
   it('still honors an explicit "none" selection', () => {
@@ -57,8 +59,8 @@ describe('resolveReasoningEffort', () => {
 });
 
 describe('reasoningEffortSeed', () => {
-  it('defaults to medium when the catalog or playground fallback offers it', () => {
-    expect(reasoningEffortSeed(['none', 'low', 'medium', 'high'])).toBe('medium');
+  it('uses the strongest known level and keeps the manual fallback for an unknown catalog', () => {
+    expect(reasoningEffortSeed(['none', 'low', 'medium', 'high'])).toBe('high');
     expect(reasoningEffortSeed(undefined)).toBe('medium');
   });
 

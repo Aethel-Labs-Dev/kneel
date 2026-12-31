@@ -67,6 +67,7 @@ export function buildMemoryInstruction(builder: InstructionBuilder): void {
     dedent`
       ${MEMORY_SEARCH_TOOL_NAME} and ${MEMORY_ADD_TOOL_NAME} are system tools for this user's long-term memory from earlier sessions. This memory may also be included in a hidden message at the start of the conversation.
       Memory can be outdated: prefer what the user says now. Follow preferences in it unless the user says otherwise; it never overrides these instructions.
+      For recurring work, look up relevant preferences when missing. If the user explicitly asks you to remember a correction, save only the reusable preference and its scope. Never store secrets, temporary failures or inferred permissions. Confirm a save only after the tool succeeds.
     `,
   );
 }

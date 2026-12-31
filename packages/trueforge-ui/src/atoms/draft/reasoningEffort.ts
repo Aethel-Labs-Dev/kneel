@@ -40,8 +40,7 @@ export function reasoningEffortOptions(catalog: ReasoningEfforts, current: strin
 }
 
 export function reasoningEffortSeed(catalog: ReasoningEfforts): string {
-  const fallback = resolveReasoningEffort([...FALLBACK_REASONING_EFFORTS], undefined) ?? 'minimal';
-  return resolveReasoningEffort(catalog, undefined) ?? fallback;
+  return resolveReasoningEffort(catalog, undefined) ?? 'medium';
 }
 
 export function hasReasoningEfforts(efforts: ReasoningEfforts): efforts is string[] {
@@ -56,16 +55,15 @@ export function reasoningEffortLabel(effort: string | undefined): string {
   return effort.charAt(0).toUpperCase() + effort.slice(1);
 }
 
-const DEFAULT_REASONING_EFFORT_PREFERENCE = ['medium', 'high', 'low'] as const;
+const DEFAULT_REASONING_EFFORT_PREFERENCE = ['max', 'xhigh', 'high', 'medium', 'low', 'minimal'] as const;
 
-/** Keep current if still listed; otherwise default by preference: "medium", then "high", then "low". */
+/** Preserve an explicit choice. Rank advertised levels independently of provider ordering. */
 export function resolveReasoningEffort(efforts: ReasoningEfforts, current: string | undefined): string | undefined {
   if (!hasReasoningEfforts(efforts)) return undefined;
   if (current && efforts.includes(current)) return current;
   for (const preferred of DEFAULT_REASONING_EFFORT_PREFERENCE) {
     if (efforts.includes(preferred)) return preferred;
   }
-  // Catalog lists are ordered ascending, so the first non-"none" entry is the lowest real effort.
   return efforts.find(effort => effort !== 'none') ?? efforts[0];
 }
 

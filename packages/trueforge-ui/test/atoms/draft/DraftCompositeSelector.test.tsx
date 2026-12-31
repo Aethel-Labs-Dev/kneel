@@ -957,11 +957,11 @@ describe('DraftCompositeSelector', () => {
     );
   });
 
-  it('enables TrueForge under Built-in by default and lets the user turn it off', () => {
+  it('enables Kneel under Built-in by default and lets the user turn it off', () => {
     renderSelector();
     openAddMenu();
     openSubmenu(/Connectors/);
-    const row = screen.getByRole('menuitemcheckbox', { name: /TrueForge/ });
+    const row = screen.getByRole('menuitemcheckbox', { name: /Kneel/ });
     expect(row).toHaveAttribute('aria-checked', 'true');
 
     fireEvent.click(row);
@@ -1119,7 +1119,7 @@ describe('DraftCompositeSelector', () => {
     renderSelector();
 
     // TrueForge is on by default and counts toward the three-chip cap with connectors.
-    expect(screen.getByRole('img', { name: 'TrueForge' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Kneel' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Slack' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'GitHub' })).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Jira' })).not.toBeInTheDocument();
@@ -1144,7 +1144,7 @@ describe('DraftCompositeSelector', () => {
     agentSpec = { ...agentSpec, mcpServers: [], skills: [], config: { webSearch: { enabled: true } } };
     renderSelector();
 
-    expect(screen.getByRole('img', { name: 'TrueForge' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Kneel' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Web search' })).toBeInTheDocument();
 
     fireEvent.mouseEnter(screen.getByRole('img', { name: 'Web search' }));
@@ -1161,7 +1161,7 @@ describe('DraftCompositeSelector', () => {
     renderSelector();
 
     expect(screen.getAllByRole('img')).toHaveLength(3);
-    expect(screen.getByRole('img', { name: 'TrueForge' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Kneel' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Web search' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Slack' })).toBeInTheDocument();
   });
@@ -1175,7 +1175,7 @@ describe('DraftCompositeSelector', () => {
     };
     renderSelector();
 
-    expect(screen.queryByRole('img', { name: 'TrueForge' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Kneel' })).not.toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Web search' })).not.toBeInTheDocument();
   });
 

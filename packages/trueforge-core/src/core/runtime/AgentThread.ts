@@ -113,6 +113,7 @@ import { CALL_TOOL_NAME, DeferredTool } from './DeferredTool';
 import { finishReasonErrorMessage } from './finishReasonError';
 import { createEmptyAgentThreadMetrics, updateMetricsFromUsage, type AgentThreadMetrics } from './metrics';
 import { getClosableOpenToolCallIds, OpenToolCallCloser } from './OpenToolCallCloser';
+import { turnGuidance, WORKING_METHOD } from './turnGuidance';
 import { isEmptyMessageContent, processAgentUserInput, type UserMessage } from './UserInputMessage';
 
 const DEFAULT_ITERATION_LIMIT = 25;
@@ -603,6 +604,9 @@ export class AgentThread {
   private buildInstruction(userInstruction?: string): string {
     const identity = this.parent ? SUB_AGENT_IDENTITY : ROOT_AGENT_IDENTITY;
     const builder = InstructionBuilder.createSystemPrompt(identity);
+    if (!this.parent) {
+      builder.addSection('working-method', WORKING_METHOD);
+    }
     const capabilities = builder.beginSection('agent-capabilities');
     capabilities.addSection('internal-messages', INTERNAL_SYSTEM_PROMPT);
 
@@ -1049,13 +1053,6 @@ export class AgentThread {
   private transformToLLMRequest(tools: ChatCompletionTool[]): LLMCreateParamsStreaming {
     let messages: ChatCompletionMessageParam[] = [];
 
-    if (this.instruction) {
-      messages.push({
-        role: 'system',
-        content: this.instruction,
-      });
-    }
-
     if (this.definition.messages) {
       for (const msg of this.definition.messages) {
         if (isLLMContextMessage(msg)) {
@@ -1069,6 +1066,18 @@ export class AgentThread {
     const contextMessages = this.context.filter(isLLMContextMessage).map(msg => toOpenAIChatMessage(msg));
 
     messages.push(...contextMessages);
+
+    const modelParams = this.requireResolved().model.params;
+    if (this.instruction) {
+      const guidance = this.parent
+        ? ''
+        : turnGuidance(
+            contextMessages,
+            tools.length ? modelParams?.parallel_tool_calls : undefined,
+            this.definition.responseFormat !== undefined,
+          );
+      messages.unshift({ role: 'system', content: this.instruction + guidance });
+    }
 
     for (const processor of this.preEphemeralLLMContextProcessors) {
       messages = processor.processPreLLMEphemeral(messages) ?? messages;
@@ -1084,7 +1093,6 @@ export class AgentThread {
         ? { response_format: toOpenAIResponseFormat(this.definition.responseFormat) }
         : {}),
     };
-    const modelParams = this.requireResolved().model.params;
     if (modelParams) {
       Object.assign(requestBody, modelParams);
     }
@@ -1123,7 +1131,10 @@ export class AgentThread {
       }
     }
 
-    const totalInstructionTokens = Math.round(estimateTokensForString(this.instruction ?? ''));
+    const first = requestBody.messages[0];
+    const instruction =
+      first?.role === 'system' && typeof first.content === 'string' ? first.content : this.instruction;
+    const totalInstructionTokens = Math.round(estimateTokensForString(instruction ?? ''));
     const harnessInstructionTokens = Math.max(0, totalInstructionTokens - instructionsEstimate - skillsEstimate);
     const harnessEstimate = harnessInstructionTokens + tfyManagedToolTokens;
 
