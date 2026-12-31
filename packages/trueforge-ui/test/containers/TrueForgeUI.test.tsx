@@ -483,7 +483,7 @@ describe('SidebarLayout', () => {
     expect(within(drawer).getByAltText('Acme')).toHaveAttribute('src', '/acme.svg');
     expect(within(drawer).getByText('Acme')).toBeInTheDocument();
     expect(within(drawer).getByRole('button', { name: 'Close navigation' })).toBeInTheDocument();
-    expect(within(drawer).getByRole('button', { name: 'Start new chat' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'Start new session' })).toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: 'Start new agent' })).not.toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: 'Sessions' })).not.toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: 'Schedules' })).not.toBeInTheDocument();
@@ -526,7 +526,7 @@ describe('SidebarLayout', () => {
 
     fireEvent.click(menu);
     fireEvent.click(
-      within(screen.getByRole('dialog', { name: 'Navigation' })).getByRole('button', { name: 'Start new chat' }),
+      within(screen.getByRole('dialog', { name: 'Navigation' })).getByRole('button', { name: 'Start new session' }),
     );
     expect(screen.queryByRole('dialog', { name: 'Navigation' })).not.toBeInTheDocument();
   });
