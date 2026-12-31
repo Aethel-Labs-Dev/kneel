@@ -48,6 +48,7 @@ import {
 import type { ModelEntry, ModelProviderBase, ModelProviderCatalogEntry } from '@/server/types.js';
 import { useSlot } from '@/theme/SlotsProvider.js';
 import { getErrorMessage } from '@/utils/getErrorMessage.js';
+import { modelProviderDisplayName } from '@/utils/modelProviderDisplayName.js';
 
 /** A provider drops every model it declares; a single model leaves the rest of the provider intact. */
 type PendingRemoval =
@@ -59,13 +60,14 @@ function removesLastModel(pending: PendingRemoval): boolean {
 }
 
 function removalDescription(pending: PendingRemoval): string {
+  const providerName = modelProviderDisplayName(pending.provider.name);
   if (pending.kind === 'provider') {
-    return `“${pending.provider.name}” and all of its models will no longer be available to your agents.`;
+    return `“${providerName}” and all of its models will no longer be available to your agents.`;
   }
   if (removesLastModel(pending)) {
-    return `“${pending.model.name}” is the only model left in ${pending.provider.name}, so the whole provider will be removed.`;
+    return `“${pending.model.name}” is the only model left in ${providerName}, so the whole provider will be removed.`;
   }
-  return `“${pending.model.name}” will no longer be available to your agents. The rest of ${pending.provider.name} stays configured.`;
+  return `“${pending.model.name}” will no longer be available to your agents. The rest of ${providerName} stays configured.`;
 }
 
 function catalogBaseUrl(provider: ModelProviderCatalogEntry): string {
@@ -145,7 +147,8 @@ const ModelSettings = () => {
     () =>
       configured.filter(
         provider =>
-          provider.name?.toLowerCase().includes(normalizedQuery) ||
+          provider.name.toLowerCase().includes(normalizedQuery) ||
+          modelProviderDisplayName(provider.name).toLowerCase().includes(normalizedQuery) ||
           provider.models.some(
             model =>
               model.name.toLowerCase().includes(normalizedQuery) || model.id.toLowerCase().includes(normalizedQuery),
@@ -161,6 +164,7 @@ const ModelSettings = () => {
         provider.type !== 'custom' &&
         !configuredTypes.has(provider.type) &&
         (provider.name.toLowerCase().includes(normalizedQuery) ||
+          modelProviderDisplayName(provider.name).toLowerCase().includes(normalizedQuery) ||
           provider.models.some(
             model =>
               model.name.toLowerCase().includes(normalizedQuery) || model.id.toLowerCase().includes(normalizedQuery),
@@ -270,7 +274,7 @@ const ModelSettings = () => {
       },
       err => setKeyError(getErrorMessage(err, 'Request failed')),
     );
-    toaster?.showSuccess({ title: `${provider.name} updated` });
+    toaster?.showSuccess({ title: `${modelProviderDisplayName(provider.name)} updated` });
     track(AnalyticsEvents.Settings.MODEL_PROVIDER_SAVED, { provider_name: provider.name, mode: 'update' });
   };
 
@@ -363,7 +367,7 @@ const ModelSettings = () => {
     setTimeout(() => {
       toaster?.showSuccess({
         title: 'Model provider updated',
-        description: `${provider.name} was updated successfully.`,
+        description: `${modelProviderDisplayName(provider.name)} was updated successfully.`,
       });
       track(AnalyticsEvents.Settings.MODEL_PROVIDER_SAVED, { provider_name: provider.name, mode: 'update' });
     }, 0);
@@ -453,7 +457,7 @@ const ModelSettings = () => {
     const availableModels = catalogModelsFor(provider).filter(model => !configuredIds.has(model.id));
     return {
       key: provider.id,
-      name: provider.name,
+      name: modelProviderDisplayName(provider.name),
       rows: provider.models.map(model =>
         toProviderModelRow({
           provider,
@@ -552,7 +556,9 @@ const ModelSettings = () => {
                                 <Icon name="cpu" className="size-4.5" />
                               </span>
                               <div className="min-w-0 flex-1 overflow-hidden">
-                                <h5 className="truncate text-base font-medium text-text-primary">{provider.name}</h5>
+                                <h5 className="truncate text-base font-medium text-text-primary">
+                                  {modelProviderDisplayName(provider.name)}
+                                </h5>
                                 <p className="truncate text-sm text-text-secondary">
                                   {provider.models.map(model => model.name).join(' · ')}
                                 </p>

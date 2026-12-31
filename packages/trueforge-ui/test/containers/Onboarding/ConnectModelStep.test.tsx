@@ -48,6 +48,7 @@ describe('ConnectModelStep', () => {
     renderStep();
     const options = await screen.findAllByRole('option');
     expect(options).toHaveLength(3);
+    expect(options[0]).toHaveAccessibleName('OpenAI');
     expect(options[0]).toHaveAttribute('aria-selected', 'true');
   });
 

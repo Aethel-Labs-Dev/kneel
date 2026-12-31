@@ -15,9 +15,10 @@ import { useCatalogServer } from '../../server/ServerContext.js';
 import type { CreateModelProviderRequest } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
+import { modelProviderDisplayName } from '../../utils/modelProviderDisplayName.js';
 import { buildCreateModelProviderRequest } from '../SettingsBuilder/modelProviderRequest.js';
 import { useModelProviderCatalogQuery } from '../SettingsBuilder/useModelProviderQueries.js';
-import { formatProviderName, providerKeyUrl } from './providerKeyLinks.js';
+import { providerKeyUrl } from './providerKeyLinks.js';
 
 const inputClassName = auiInputClass('h-8 bg-secondary-bg/40 px-3.5');
 
@@ -139,7 +140,7 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
             }
             renderOption={entry => (
               <OptionLabel
-                name={formatProviderName(entry.name)}
+                name={modelProviderDisplayName(entry.name)}
                 fallbackIcon="cpu"
                 {...(entry.logo ? { logoSrc: entry.logo } : {})}
               />
@@ -158,7 +159,7 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
               </label>
               {selected !== undefined && keyUrl !== undefined ? (
                 <span className="text-text-secondary text-xs">
-                  Need an {formatProviderName(selected.name)} account?{' '}
+                  Need a key for {modelProviderDisplayName(selected.name)}?{' '}
                   <a href={keyUrl} target="_blank" rel="noreferrer" className="underline">
                     Click here
                   </a>

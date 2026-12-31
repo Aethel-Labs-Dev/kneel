@@ -14,11 +14,3 @@ const PROVIDER_KEY_URLS = new Map<string, string>([
 export function providerKeyUrl(providerType: string): string | undefined {
   return PROVIDER_KEY_URLS.get(providerType);
 }
-
-/** Catalog names are lowercase ids (`google-gemini`); onboarding shows them capitalized. */
-export function formatProviderName(name: string): string {
-  if (name === 'xai') {
-    return 'xAI';
-  }
-  return name.charAt(0).toUpperCase() + name.slice(1);
-}
