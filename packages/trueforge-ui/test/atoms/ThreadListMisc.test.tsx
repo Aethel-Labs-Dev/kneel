@@ -13,9 +13,9 @@ describe('ThreadListNewButton', () => {
     const onClick = vi.fn();
     render(<ThreadListNewButton onClick={onClick} className="consumer-class" />);
 
-    const button = screen.getByRole('button', { name: 'Start new chat' });
+    const button = screen.getByRole('button', { name: 'Start new session' });
     expect(button).toHaveAttribute('type', 'button');
-    expect(button).toHaveTextContent('New Chat');
+    expect(button).toHaveTextContent('New Session');
     expect(button).toHaveClass('consumer-class');
     expect(button).toHaveStyle({ borderRadius: 'var(--thread-list-item-radius, 0.75rem)' });
     fireEvent.click(button);
@@ -30,7 +30,7 @@ describe('ThreadListNewButton', () => {
       </ThreadListNewButton>,
     );
 
-    const button = screen.getByRole('button', { name: 'Start new chat' });
+    const button = screen.getByRole('button', { name: 'Start new session' });
     expect(button).toHaveTextContent('Start over');
     expect(button).toHaveStyle({ borderRadius: '2rem', color: 'rgb(255, 0, 0)' });
     expect(button).toBeDisabled();

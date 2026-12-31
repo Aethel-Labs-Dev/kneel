@@ -5,14 +5,14 @@ export function slackAppManifest({ webhookUrl }: { webhookUrl?: string }): strin
   const requestUrl = webhookUrl == null || webhookUrl === '' ? [] : [`    request_url: ${webhookUrl}`];
   return [
     'display_information:',
-    '  name: TrueForge',
+    '  name: Kneel',
     'features:',
     '  app_home:',
     '    home_tab_enabled: false',
     '    messages_tab_enabled: true',
     '    messages_tab_read_only_enabled: false',
     '  bot_user:',
-    '    display_name: trueforge',
+    '    display_name: kneel',
     '    always_online: true',
     'oauth_config:',
     '  scopes:',
