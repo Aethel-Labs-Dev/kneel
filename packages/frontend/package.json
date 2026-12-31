@@ -15,7 +15,7 @@
     "dev": "vite",
     "dev:no-watch": "pnpm run dev",
     "prebuild": "pnpm run ui:build",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && node --max-old-space-size=4608 ./node_modules/vite/bin/vite.js build",
     "preview": "vite preview",
     "pretypecheck": "pnpm run ui:build",
     "typecheck": "tsc --noEmit",
