@@ -342,7 +342,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       const addModels = await screen.findByRole('button', { name: 'Add Models' });
       await waitFor(() => expect(addModels).toBeEnabled());
       fireEvent.click(addModels);
-      return screen.findByRole('listbox', { name: 'Models TrueForge can use' });
+      return screen.findByRole('listbox', { name: 'Available workspace models' });
     };
     const dialog = () => screen.getByRole('dialog', { name: 'Add models' });
     const save = () => within(dialog()).getByRole('button', { name: 'Save' });
@@ -482,7 +482,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
 
   describe('removing a model', () => {
     const confirm = () =>
-      within(screen.getByRole('dialog', { name: 'Remove model from TrueForge?' })).getByRole('button', {
+      within(screen.getByRole('dialog', { name: 'Remove model from workspace?' })).getByRole('button', {
         name: 'Remove Model',
       });
 
@@ -493,8 +493,8 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
 
       fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
       const listCallsBeforeDelete = listModelProviders.mock.calls.length;
-      expect(await screen.findByText('Remove model from TrueForge?')).toBeInTheDocument();
-      expect(screen.getByText(/will no longer be available in TrueForge/)).toBeInTheDocument();
+      expect(await screen.findByText('Remove model from workspace?')).toBeInTheDocument();
+      expect(screen.getByText(/will no longer be available in this workspace/)).toBeInTheDocument();
       expect(deleteModel).not.toHaveBeenCalled();
 
       fireEvent.click(confirm());
@@ -584,7 +584,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       fireEvent.click(confirm());
 
       expect(await screen.findByText('Auto routing needs a model in every tier after this change')).toBeInTheDocument();
-      expect(screen.getByText("Can't remove model from TrueForge")).toBeInTheDocument();
+      expect(screen.getByText("Can't remove model from workspace")).toBeInTheDocument();
     });
 
     it('closes the dialog without saving on Cancel', async () => {
@@ -593,7 +593,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 
-      await waitFor(() => expect(screen.queryByText('Remove model from TrueForge?')).toBeNull());
+      await waitFor(() => expect(screen.queryByText('Remove model from workspace?')).toBeNull());
       expect(deleteModel).not.toHaveBeenCalled();
     });
   });
@@ -617,7 +617,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
 
       fireEvent.click(await screen.findByRole('button', { name: 'Remove gemini' }));
       fireEvent.click(
-        within(screen.getByRole('dialog', { name: 'Remove model from TrueForge?' })).getByRole('button', {
+        within(screen.getByRole('dialog', { name: 'Remove model from workspace?' })).getByRole('button', {
           name: 'Remove Model',
         }),
       );
@@ -728,13 +728,21 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       };
       renderTenant({
         selected: covering,
-        config: configuration({ candidates: covering }),
+        config: configuration({ candidates: covering, enabled: false }),
+        autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
         decisionModelCatalog,
       });
 
       const decisionHeading = await screen.findByRole('heading', { name: 'Decision models' });
-      const toggle = screen.getByRole('switch', { name: 'Auto model routing' });
+      const toggle = await screen.findByRole('switch', { name: 'Auto model routing' });
       expect(toggle.compareDocumentPosition(decisionHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await waitFor(() => expect(toggle).toBeDisabled());
+      expect(screen.getByText('Auto needs a separate decision model below.')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Auto needs a separate decision model with its own API key. Connected Gemini, xAI, Grok, or OpenRouter chat providers are not reused. Add an OpenAI or custom Decisions API model below.',
+        ),
+      ).toBeInTheDocument();
     });
   });
 });

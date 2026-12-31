@@ -105,6 +105,8 @@
     "@truefoundry/trueforge-sdk": "workspace:*",
     "chart.js": "^4.5.1",
     "clsx": "^2.1.1",
+    "es-module-lexer": "2.3.2",
+    "fflate": "0.8.2",
     "lucide-react": "^1.73.0",
     "mermaid": "^11.17.2",
     "monaco-editor": "^0.57.0",

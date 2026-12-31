@@ -138,6 +138,15 @@ export function AssistantMessageContainer() {
   }
 
   const hasSavedPushes = savedPushArtifacts(parts).length > 0;
+  const showChatOutput =
+    messageStatus?.type === 'complete' &&
+    hasFinal &&
+    !hasSavedPushes &&
+    parts.every(
+      part =>
+        part.type !== 'text' ||
+        !/^\s{0,3}(?:`{3,}|~{3,})(?:kneel_output|sandbox_artifacts|html|openui)\b/im.test(part.text),
+    );
 
   return (
     <MessagePrimitive.Root data-role="assistant">
@@ -198,6 +207,7 @@ export function AssistantMessageContainer() {
             }}
           </MessagePrimitive.GroupedParts>
           <MessagePushArtifactsContainer />
+          {showChatOutput ? <p className="mt-2 text-xs text-text-secondary">Chat response</p> : null}
           {showIndicator ? <MessageIndicator label={loaderLabel} /> : null}
         </PushArtifactSandboxCoverageProvider>
       </AssistantMessageBubble>

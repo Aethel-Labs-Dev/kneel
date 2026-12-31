@@ -132,10 +132,10 @@ describe('SidebarLayout collapse', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open chat history' }));
     expect(rail).toHaveAttribute('data-collapsed', 'true');
-    expect(screen.getByRole('dialog', { name: 'Chat History' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Chat History' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Recent' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recent' })).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Chat History' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Recent' })).not.toBeInTheDocument();
   });
 });

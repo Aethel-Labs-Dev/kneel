@@ -24,7 +24,7 @@ export class ToolResultError extends Error implements ApiRequestError {
   }
 }
 
-const FALLBACK_MESSAGE = 'The TrueForge API request failed.';
+const FALLBACK_MESSAGE = 'The Kneel API request failed.';
 
 /** Best-effort read of the TrueForge `{ error: { message } }` envelope. */
 function messageFromBody(body: unknown): string | undefined {

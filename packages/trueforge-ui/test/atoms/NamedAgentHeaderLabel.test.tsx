@@ -108,7 +108,7 @@ describe('NamedAgentHeaderLabel', () => {
         </RuntimeHarness>
       </ShellModeProvider>,
     );
-    expect(screen.getByRole('heading', { name: 'New Chat' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New Session' })).toBeInTheDocument();
   });
 
   it('shows New Agent after opening the agent builder', () => {

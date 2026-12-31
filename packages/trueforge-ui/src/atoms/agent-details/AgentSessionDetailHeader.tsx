@@ -22,6 +22,7 @@ function SessionsShareTrigger({ disabled }: { disabled?: boolean }) {
 }
 
 export function AgentSessionDetailHeader({
+  inspector,
   title,
   sessionId,
   onClose,
@@ -49,7 +50,7 @@ export function AgentSessionDetailHeader({
 
   return (
     <div className="flex shrink-0 flex-col border-b border-border">
-      <div className="flex shrink-0 items-center gap-3 p-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 p-3">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden pb-0.5">
           <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
             <h2 className="min-w-0 truncate text-sm font-semibold leading-none text-text-primary">{title}</h2>
@@ -61,6 +62,7 @@ export function AgentSessionDetailHeader({
             </span>
           ) : null}
         </div>
+        {inspector}
         {onReload != null ? (
           <IconButton
             type="button"
@@ -91,24 +93,7 @@ export function AgentSessionDetailHeader({
             <SessionsShareTrigger />
           </PermissionGuard>
         )}
-        {resumeLabel != null && resumeHref != null && canResume ? (
-          <a
-            href={resumeHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={auiButtonClass({ variant: 'secondary', size: 'large' })}
-          >
-            {resumeLabel}
-            <Icon name="square-arrow-out-up-right" className="shrink-0" />
-          </a>
-        ) : resumeLabel != null && resumeHref != null ? (
-          <PermissionGuard allowed={false}>
-            <Button.Secondary type="button" size="large">
-              {resumeLabel}
-              <Icon name="square-arrow-out-up-right" className="shrink-0" />
-            </Button.Secondary>
-          </PermissionGuard>
-        ) : resumeLabel != null && onResume != null ? (
+        {resumeLabel != null && onResume != null ? (
           <PermissionGuard allowed={canResume}>
             <Button.Secondary
               type="button"
@@ -117,6 +102,16 @@ export function AgentSessionDetailHeader({
                 if (canResume) onResume();
               }}
             >
+              {resumeLabel}
+            </Button.Secondary>
+          </PermissionGuard>
+        ) : resumeLabel != null && resumeHref != null && canResume ? (
+          <a href={resumeHref} className={auiButtonClass({ variant: 'secondary', size: 'large' })}>
+            {resumeLabel}
+          </a>
+        ) : resumeLabel != null && resumeHref != null ? (
+          <PermissionGuard allowed={false}>
+            <Button.Secondary type="button" size="large">
               {resumeLabel}
             </Button.Secondary>
           </PermissionGuard>

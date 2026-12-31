@@ -4,7 +4,6 @@ import {
   resolveReasoningEffort,
   ThemeProvider,
   TrueForgeUI,
-  useTheme,
   type AgentBuilderCapabilitiesResponse,
   type AnalyticsConfig,
   type SlotOverrides,
@@ -18,15 +17,18 @@ import {
 } from '@truefoundry/trueforge-ui/plugins/trueforge-agent-server-adapter';
 import posthog from 'posthog-js';
 import { useEffect, useMemo, useState } from 'react';
-import { ThinkingOrb } from 'thinking-orbs';
 import { AuthErrorScreen } from './AuthErrorScreen';
 import { createAuthAwareFetch } from './authFetch';
 import { probeSession, type SessionState } from './authSession';
 import { parseAuthErrorReason, shouldShowAuthErrorScreen, stripAuthErrorSearch } from './authStatusSearch';
 import { GetStartedScreen } from './GetStartedScreen';
-import keelMark from './keel.svg';
+import { KneelBrandLogo } from './KneelBrandLogo';
+import { KneelComposerShell } from './KneelComposerShell';
+import { KneelLogo } from './KneelLogo';
+import { KneelSetupCard } from './KneelSetupCard';
 import { LogoutButton } from './LogoutButton';
 import { NewAgentWelcomeScreen } from './NewAgentWelcomeScreen';
+import { isOpenRouterReturn, OpenRouterConnectButton } from './OpenRouterConnection';
 import { API_BASE_URL, uiRouterBasename } from './publicPath';
 import { RegisterSkillsLink } from './RegisterSkillsLink';
 import { withSentryRootSpan } from './sentryFetch';
@@ -34,7 +36,8 @@ import { withSentryRootSpan } from './sentryFetch';
 const POSTHOG_API_KEY = import.meta.env.VITE_POSTHOG_API_KEY;
 const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST ?? 'https://us.i.posthog.com';
 const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN;
-if (SENTRY_DSN) {
+// The provider callback still carries an authorization code when these modules load.
+if (SENTRY_DSN && !isOpenRouterReturn()) {
   Sentry.init({
     dsn: SENTRY_DSN,
     // Alert rules route on these tags, so priority can be retuned in Sentry without a release.
@@ -86,7 +89,9 @@ function initAnalytics(): void {
   });
 }
 
-initAnalytics();
+if (!isOpenRouterReturn()) {
+  initAnalytics();
+}
 
 /** Shared cookie/OIDC fetch for boot helpers and `<TrueForgeUI server />`. */
 const authAwareFetch = SENTRY_DSN ? withSentryRootSpan(createAuthAwareFetch()) : createAuthAwareFetch();
@@ -94,29 +99,38 @@ const authAwareFetch = SENTRY_DSN ? withSentryRootSpan(createAuthAwareFetch()) :
 const bootClient = createTrueForgeClient({ baseUrl: API_BASE_URL, fetch: authAwareFetch });
 const routerBasename = uiRouterBasename();
 
-/** Keel action colors */
-const appTheme: ThemeConfig = {
-  className: 'keel',
-  brand: { mode: 'icon-title', name: 'Keel', icon: keelMark },
+/** Kneel action colors */
+export const appTheme: ThemeConfig = {
+  className: 'kneel',
+  brand: { mode: 'icon-title', name: 'Kneel' },
   tokens: {
-    primaryButtonBg: '#12604f',
-    primaryButtonHover: '#094638',
+    sidebarBg: 'var(--kn-rail)',
+    sidebarText: 'var(--kn-ink)',
+    primaryBg: 'var(--kn-surface)',
+    topbarBg: 'var(--kn-surface)',
+    secondaryBg: 'var(--kn-muted)',
+    cardBg: 'var(--kn-panel)',
+    inputBoxBg: 'var(--kn-panel)',
+    inputBorder: 'var(--kn-outline)',
+    border: 'var(--kn-line)',
+    textPrimary: 'var(--kn-ink)',
+    textSecondary: 'var(--kn-secondary)',
+    assistantMessageText: 'var(--kn-ink)',
+    userMessageBg: 'var(--kn-muted)',
+    userMessageText: 'var(--kn-ink)',
+    ghostButtonHover: 'var(--kn-muted)',
+    primaryButtonBg: 'var(--kn-accent)',
+    primaryButtonHover: 'var(--kn-hover)',
+    primaryButtonText: 'var(--kn-on-accent)',
+    focusRing: 'var(--kn-accent)',
+    composerRadius: '1rem',
   },
 };
 
 function Loader() {
-  const { mode } = useTheme();
   return (
     <div className="boot-screen" role="status" aria-label="Loading" aria-live="polite" aria-busy="true">
-      <ThinkingOrb
-        state="connecting"
-        speed={1}
-        theme={mode}
-        paused={false}
-        aria-hidden
-        size={64}
-        style={{ width: '4.5rem', height: '4.5rem' }}
-      />
+      <KneelLogo size={64} assemble decorative />
     </div>
   );
 }
@@ -225,7 +239,11 @@ export function App() {
     () => ({
       ShellActionsActionSlot: LogoutButton,
       WelcomeScreen: NewAgentWelcomeScreen,
+      BrandLogo: KneelBrandLogo,
+      ComposerShell: KneelComposerShell,
+      SidebarRailExtra: KneelSetupCard,
       AgentSkillsHeaderActionSlot: RegisterSkillsLink,
+      ModelAccountConnectionSlot: OpenRouterConnectButton,
     }),
     [],
   );

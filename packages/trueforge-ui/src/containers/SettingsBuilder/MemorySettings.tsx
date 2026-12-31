@@ -181,9 +181,7 @@ const MemorySettings = () => {
   return (
     <>
       <h3 className="text-xl font-semibold tracking-tight text-text-primary">Memory</h3>
-      <p className="mt-1 text-sm text-text-secondary">
-        Let TrueForge personalize your conversations based on your past chats.
-      </p>
+      <p className="mt-1 text-sm text-text-secondary">Personalize your conversations using past chats.</p>
 
       {errorMessage ? (
         <p className="mt-3 rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">

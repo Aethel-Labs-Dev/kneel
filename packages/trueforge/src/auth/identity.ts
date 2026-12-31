@@ -38,7 +38,7 @@ export const STANDALONE_REQUEST_CONTEXT: RequestContext = {
   subject: {
     id: 'trueforge-default',
     type: 'user',
-    display_name: 'trueforge-default',
+    display_name: 'Local user',
   },
   roles: [STANDALONE_ADMIN_ROLE],
   user_credential: null,

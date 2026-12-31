@@ -3,6 +3,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -13,6 +14,7 @@ import { createPortal } from 'react-dom';
 
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
+import { staticHtmlPreview } from '../filePreview/staticHtmlPreview.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import { artifactType } from './artifacts/artifactDisplay.js';
@@ -25,6 +27,7 @@ import { LightTooltip } from './primitives/Tooltip.js';
 export type FilePreviewView =
   | { status: 'loading' }
   | { status: 'error'; message: string }
+  | { status: 'project'; document: string; revision: number }
   | Exclude<ReadFilePreviewResult, { status: 'media' }>
   | { status: 'media'; media: 'image' | 'pdf'; objectUrl: string };
 
@@ -32,6 +35,9 @@ export type FilePreviewPanelProps = {
   name: string;
   placement: 'side' | 'overlay' | 'full' | 'fill';
   view: FilePreviewView;
+  /** Kept mounted while a project file is open so Live preview state survives the switch. */
+  projectView?: FilePreviewView;
+  staticHtml?: boolean;
   onClose: () => void;
   /** Omit to hide the download control (e.g. the viewer lacks read access). */
   onDownload?: () => void;
@@ -42,7 +48,8 @@ export type FilePreviewPanelProps = {
   shareControl?: ReactNode;
   downloadBusy?: boolean;
   /** Folder artifacts show `browser` beside the preview; maximized with a file open, the list is hidden. */
-  folder?: { browser: ReactNode; fileOpen: boolean };
+  folder?: { browser: ReactNode; fileOpen: boolean; project?: boolean };
+  onShowProject?: () => void;
   /** Side-pane width in CSS pixels. Overlay, fill, and full-page placement ignore this. */
   widthPx?: number;
   onWidthChange?: (widthPx: number) => void;
@@ -52,10 +59,15 @@ export type FilePreviewPanelProps = {
   fullPageEdgeToEdge?: boolean;
 };
 
-function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
+function PreviewBody({ name, view, staticHtml }: { name: string; view: FilePreviewView; staticHtml: boolean }) {
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
   const Markdown = useSlot('Markdown');
   const darkTheme = useThemeMode() === 'dark';
+  const html = view.status === 'html' ? view.text : undefined;
+  const staticDocument = useMemo(
+    () => (staticHtml && html !== undefined ? staticHtmlPreview(html) : undefined),
+    [html, staticHtml],
+  );
 
   if (view.status === 'loading') {
     return (
@@ -114,6 +126,22 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   }
 
   if (view.status === 'html') {
+    if (staticDocument !== undefined) {
+      return (
+        <div className="absolute inset-0 flex flex-col">
+          <p className="border-b border-border bg-card-bg px-3 py-2 text-xs text-text-secondary">
+            Static preview. Scripts and external assets are disabled.
+          </p>
+          <iframe
+            title={name}
+            sandbox=""
+            referrerPolicy="no-referrer"
+            srcDoc={staticDocument}
+            className="min-h-0 w-full flex-1 border-0 bg-white"
+          />
+        </div>
+      );
+    }
     return (
       <iframe
         title={name}
@@ -121,6 +149,19 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
         sandbox="allow-scripts allow-forms"
         referrerPolicy="no-referrer"
         srcDoc={view.text}
+        className="absolute inset-0 h-full w-full border-0 bg-white"
+      />
+    );
+  }
+
+  if (view.status === 'project') {
+    return (
+      <iframe
+        key={view.revision}
+        title={`Live preview of ${name}`}
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+        srcDoc={view.document}
         className="absolute inset-0 h-full w-full border-0 bg-white"
       />
     );
@@ -212,9 +253,7 @@ function FullPagePreviewDialog({
         'fixed m-0 max-h-none max-w-none overflow-hidden border-0 p-0 backdrop:bg-transparent',
         // Starts 1px left to sit exactly on the shell card's border, so the divider runs unbroken up to the top
         // edge where the card's rounded corner would otherwise end it.
-        edgeToEdge
-          ? 'z-50 border-l border-border bg-primary-bg [&>[data-slot=aui_file-preview]]:rounded-none'
-          : 'bg-transparent',
+        edgeToEdge ? 'z-50 border-l border-border bg-primary-bg' : 'bg-transparent',
       )}
     >
       {children}
@@ -233,6 +272,8 @@ export function FilePreviewPanel({
   name,
   placement,
   view,
+  projectView,
+  staticHtml = false,
   onClose,
   onDownload,
   onEnterFullPage,
@@ -241,6 +282,7 @@ export function FilePreviewPanel({
   shareControl,
   downloadBusy = false,
   folder,
+  onShowProject,
   widthPx,
   onWidthChange,
   fullPagePortalTarget,
@@ -324,10 +366,11 @@ export function FilePreviewPanel({
       onKeyDown={onPanelKeyDown}
       style={placement === 'side' && widthPx != null ? { width: `${widthPx}px` } : undefined}
       className={cn(
-        'aui-file-preview relative flex min-h-0 min-w-0 flex-col bg-primary-bg outline-none',
+        'aui-file-preview relative flex min-h-0 min-w-0 flex-col bg-primary-bg focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
         placement === 'overlay' && 'absolute inset-0 z-30',
         // Fills the chat pane only. The app sidebar and top bar stay visible.
-        placement === 'full' && 'absolute inset-0 z-30 overflow-hidden rounded-xl',
+        placement === 'full' && 'absolute inset-0 z-30 overflow-hidden',
+        placement === 'full' && (!fullPageEdgeToEdge || fullPagePortalTarget == null) && 'rounded-xl',
         placement === 'side' && 'h-full shrink-0 border-l border-border',
         placement === 'side' && widthPx == null && 'w-1/2',
         placement === 'fill' && 'h-full w-full flex-1',
@@ -369,6 +412,11 @@ export function FilePreviewPanel({
           className="shrink-0 text-text-secondary"
         />
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{name}</span>
+        {onShowProject != null ? (
+          <Button.Secondary type="button" size="small" onClick={onShowProject}>
+            Live preview
+          </Button.Secondary>
+        ) : null}
         {onReload != null && previewing ? (
           <LightTooltip title="Reload" side="bottom">
             <Button.Ghost
@@ -436,7 +484,13 @@ export function FilePreviewPanel({
       <div className="flex min-h-0 flex-1">
         {/* Stays mounted when hidden so expanded folders survive a maximize/restore. */}
         {folder == null ? null : (
-          <div hidden={listHidden} className="h-full w-56 shrink-0 overflow-auto border-r border-border p-2">
+          <div
+            hidden={listHidden}
+            className={cn(
+              'h-full shrink-0 overflow-auto border-r border-border p-2',
+              folder.project === true ? 'w-1/3 max-w-56' : 'w-56',
+            )}
+          >
             {folder.browser}
           </div>
         )}
@@ -444,14 +498,29 @@ export function FilePreviewPanel({
           className={cn(
             'relative h-full min-h-0 min-w-0 flex-1',
             previewing &&
-              (view.status === 'html' || view.status === 'svg' || (view.status === 'media' && view.media === 'pdf'))
+              (view.status === 'project' ||
+                view.status === 'html' ||
+                view.status === 'svg' ||
+                (view.status === 'media' && view.media === 'pdf'))
               ? 'overflow-hidden'
               : 'overflow-auto',
           )}
         >
-          {previewing ? (
-            <PreviewBody name={name} view={view} />
-          ) : (
+          {projectView?.status === 'project' ? (
+            <div hidden={view.status !== 'project'} className="absolute inset-0">
+              <iframe
+                key={projectView.revision}
+                title="Live preview of project"
+                sandbox="allow-scripts"
+                referrerPolicy="no-referrer"
+                srcDoc={projectView.document}
+                className="absolute inset-0 h-full w-full border-0 bg-white"
+              />
+            </div>
+          ) : null}
+          {previewing && view.status !== 'project' ? (
+            <PreviewBody name={name} view={view} staticHtml={staticHtml} />
+          ) : previewing ? null : (
             <div className="flex h-full items-center justify-center px-6 text-center text-sm text-text-secondary">
               Select a file to preview
             </div>

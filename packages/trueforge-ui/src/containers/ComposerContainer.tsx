@@ -62,6 +62,8 @@ function ComposerBody({
   sendBlockedReason?: string;
 }) {
   const ComposerShell = useSlot('ComposerShell');
+  const OutputOptions = useSlot('OutputOptions');
+  const capabilities = useServerCapabilities();
   const aui = useAui();
   const shell = useOptionalShellMode();
   useLayoutEffect(() => {
@@ -70,6 +72,7 @@ function ComposerBody({
     if (text != null) aui.composer().setText(text);
   }, [aui]);
   const track = useTrackAnalytics();
+  const trackOutputOptions = () => track(AnalyticsEvents.FilePreview.OUTPUT_OPTIONS_TOGGLED);
   const sessionId = useAuiState(s => s.threadListItem.remoteId);
   const hasText = useAuiState(s => s.composer.text.trim().length > 0);
   const attachmentCount = useAuiState(s => s.composer.attachments.length);
@@ -191,6 +194,19 @@ function ComposerBody({
           );
         }}
       >
+        {!connectedToBanner ? (
+          <OutputOptions
+            saving={
+              capabilities == null
+                ? 'loading'
+                : capabilities.artifacts?.status === 'enabled'
+                  ? 'available'
+                  : 'unavailable'
+            }
+            sandbox={capabilities?.sandbox.enabled === true}
+            onToggle={trackOutputOptions}
+          />
+        ) : null}
         <ComposerPrimitive.Root
           data-slot="aui_composer-root"
           className="w-full"
@@ -217,7 +233,7 @@ function ComposerBody({
                 onKeyDown={onInputKeyDown}
                 onPaste={onInputPaste}
                 aria-label="Message input"
-                className="text-text-primary placeholder:text-text-secondary/80 max-h-[10lh] min-h-10 w-full resize-none overflow-y-auto rounded-lg border-none bg-transparent px-1 py-1 text-base leading-normal shadow-none outline-none disabled:cursor-not-allowed"
+                className="text-text-primary placeholder:text-text-secondary/80 max-h-[10lh] min-h-10 w-full resize-none overflow-y-auto rounded-lg border-none bg-transparent px-1 py-1 text-base leading-normal shadow-none focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed"
               />
             }
             disabled={disabled}
@@ -343,9 +359,7 @@ function ComposerWithAssistantPicker({
   );
 }
 
-export function ComposerContainer({
-  placeholder = 'Ask anything... (Shift+Enter for new line)',
-}: ComposerContainerProps) {
+export function ComposerContainer({ placeholder = 'Describe a task or ask a question' }: ComposerContainerProps) {
   const pauseView = useComposerPauseView();
   const canManageSession = useActiveSessionCanManage();
 

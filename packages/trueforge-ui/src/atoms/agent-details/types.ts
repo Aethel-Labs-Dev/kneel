@@ -64,6 +64,7 @@ export type AgentSessionListRowProps = {
 };
 
 export type AgentSessionDetailHeaderProps = {
+  inspector?: ReactNode;
   title: string;
   sessionId: string;
   onClose: () => void;
@@ -72,11 +73,11 @@ export type AgentSessionDetailHeaderProps = {
   /** `draft` for an inline agent spec; `saved` for a named registry agent. */
   agentBinding?: 'draft' | 'saved';
   /**
-   * When set with `resumeLabel`, shows Resume Chat / Resume Agent building as a
-   * new-tab link (session deep link). Preferred over `onResume` when both are set.
+   * When set with `resumeLabel` and no `onResume`, shows Resume Chat / Resume Agent
+   * building as a new-tab link (session deep link). In-shell resume wins when both are set.
    */
   resumeHref?: string;
-  /** In-shell resume fallback when no session deep link is available. */
+  /** In-shell resume. Preferred over `resumeHref` so desktop stays in the current window. */
   onResume?: () => void;
   /** Label for the resume action. */
   resumeLabel?: string;

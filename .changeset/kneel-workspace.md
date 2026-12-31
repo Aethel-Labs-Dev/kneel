@@ -2,4 +2,4 @@
 "@truefoundry/trueforge": patch
 ---
 
-Apply Keel host branding.
+Apply Kneel host branding.

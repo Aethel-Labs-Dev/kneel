@@ -177,7 +177,7 @@ function CollapsedChatHistoryButton({
             ref={panelRef}
             id={panelId}
             role="dialog"
-            aria-label="Chat History"
+            aria-label="Recent"
             style={{ top: pos.top, left: pos.left }}
             className="aui-collapsed-chat-history-popover aui-popup-enter fixed z-[200] flex flex-col overflow-hidden border border-border bg-card-bg text-text-primary"
             onMouseDown={event => event.stopPropagation()}
@@ -190,7 +190,7 @@ function CollapsedChatHistoryButton({
 
   return (
     <>
-      {open ? trigger : <RailTooltip content="Chat History">{trigger}</RailTooltip>}
+      {open ? trigger : <RailTooltip content="Recent">{trigger}</RailTooltip>}
       {panel}
     </>
   );
@@ -264,7 +264,7 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
   const newChatButton = (
     <ShellLink
       place={{ type: 'root' }}
-      aria-label="Start new chat"
+      aria-label="Start new session"
       aria-current={newChatSelected ? 'page' : undefined}
       className={auiButtonClass({
         variant: 'ghost',
@@ -273,7 +273,7 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
       onNavigate={handleNewChat}
     >
       <Icon name="square-pen" />
-      {compact ? null : <span className="truncate">New Chat</span>}
+      {compact ? null : <span className="truncate">New Session</span>}
     </ShellLink>
   );
 
@@ -298,7 +298,13 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
       className={cn('flex shrink-0 flex-col gap-1', compact ? 'items-center' : 'items-stretch')}
       aria-label="Sidebar"
     >
-      {showNewActions ? compact ? <RailTooltip content="New chat">{newChatButton}</RailTooltip> : newChatButton : null}
+      {showNewActions ? (
+        compact ? (
+          <RailTooltip content="New session">{newChatButton}</RailTooltip>
+        ) : (
+          newChatButton
+        )
+      ) : null}
       {showNewActions && shell?.isComposerEnabled ? (
         compact ? (
           <RailTooltip content="New Agent">{newAgentButton}</RailTooltip>
@@ -377,6 +383,7 @@ function SidebarRail({
   const chrome = resolveBrandChrome(brand);
   const brandName = useBrandName();
   const BrandLogo = useSlot('BrandLogo');
+  const SidebarRailExtra = useSlot('SidebarRailExtra');
   const UserAvatar = useSlot('UserAvatar');
 
   return (
@@ -434,6 +441,7 @@ function SidebarRail({
       <div className={cn('flex min-h-0 flex-1 flex-col pt-1', collapsed ? 'px-2' : 'px-3')}>
         <SidebarNav compact={collapsed} />
         {collapsed ? null : <SidebarRecentHistory />}
+        {collapsed ? null : <SidebarRailExtra />}
       </div>
       {collapsed ? (
         <footer className="flex shrink-0 flex-col items-center gap-1 px-2 pt-2 pb-2">

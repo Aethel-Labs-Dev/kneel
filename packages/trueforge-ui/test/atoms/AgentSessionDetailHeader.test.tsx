@@ -123,7 +123,7 @@ describe('AgentSessionDetailHeader', () => {
     expect(onReload).toHaveBeenCalledOnce();
   });
 
-  it('shows Resume Chat as a new-tab link with an external icon', () => {
+  it('shows Resume Chat as a same-window link when no in-shell handler is provided', () => {
     render(
       <AgentSessionDetailHeader
         title="Help me find more details"
@@ -135,8 +135,7 @@ describe('AgentSessionDetailHeader', () => {
     );
     const resume = screen.getByRole('link', { name: /Resume Chat/i });
     expect(resume).toHaveAttribute('href', 'https://app.example/sessions/sess-1');
-    expect(resume).toHaveAttribute('target', '_blank');
-    expect(resume).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(resume).not.toHaveAttribute('target', '_blank');
   });
 
   it('falls back to an in-shell Resume button when only onResume is provided', () => {
@@ -154,7 +153,7 @@ describe('AgentSessionDetailHeader', () => {
     expect(onResume).toHaveBeenCalledOnce();
   });
 
-  it('prefers the new-tab link when both resumeHref and onResume are set', () => {
+  it('prefers the in-shell Resume button when both resumeHref and onResume are set', () => {
     const onResume = vi.fn();
     render(
       <AgentSessionDetailHeader
@@ -166,8 +165,9 @@ describe('AgentSessionDetailHeader', () => {
         resumeLabel="Resume Chat"
       />,
     );
-    expect(screen.getByRole('link', { name: /Resume Chat/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Resume Chat' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume Chat' }));
+    expect(onResume).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('link', { name: /Resume Chat/i })).not.toBeInTheDocument();
   });
 
   it('disables Resume Chat when the session is read-only', () => {

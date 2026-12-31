@@ -217,7 +217,7 @@ describe('ThreadListContainer', () => {
       expect(onSwitchToThread).toHaveBeenCalledWith('thread-2');
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start new chat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start new session' }));
     await waitFor(() => {
       expect(onSwitchToNewThread).toHaveBeenCalledTimes(1);
     });
@@ -257,9 +257,9 @@ describe('ThreadListContainer', () => {
     expect(screen.getByRole('button', { name: 'Draft chat' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Named chat' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Unsaved chat' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Start new chat' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start new session' })).not.toBeInTheDocument();
     expect(screen.queryByText('New Chat')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Chat History' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recent' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Chat History' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Search chat history' })).toBeInTheDocument();
     expect(container.querySelector('[data-slot="aui_thread-list-viewport"]')).toHaveClass('aui-scrollbar-hidden');
@@ -288,11 +288,11 @@ describe('ThreadListContainer', () => {
     expect(screen.getByRole('button', { name: 'Filter chat history by agent' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try Support Agent' }));
 
-    expect(screen.getByRole('heading', { name: 'Chat History' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recent' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Filter chat history by agent/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Support Session' }));
-    expect(screen.getByRole('heading', { name: 'Chat History' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recent' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Filter chat history by agent/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Filtered Support Session' }));
@@ -355,7 +355,7 @@ describe('ThreadListContainer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Named chat' }));
 
     await waitFor(() => expect(screen.getByRole('status', { name: 'Active agent' })).toHaveTextContent('named-agent'));
-    expect(screen.getByRole('heading', { name: 'Chat History' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recent' })).toBeInTheDocument();
   });
 
   it('opens builder history rows in Agent Builder and normal rows as chat', async () => {

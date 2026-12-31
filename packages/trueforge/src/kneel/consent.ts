@@ -37,7 +37,7 @@ export function reviewApp(
 ) {
   const app = new Hono();
   const nonce = randomUUID();
-  const path = '/api/v1/keel-actions/' + id;
+  const path = '/api/v1/kneel-actions/' + id;
   app.use('*', async (c, next) => {
     if (new URL(c.req.url).hostname !== '127.0.0.1') {
       return c.text('Local only', 403);
@@ -45,7 +45,7 @@ export function reviewApp(
     c.header('Cache-Control', 'no-store');
     c.header(
       'Content-Security-Policy',
-      "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-" +
+      "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-" +
         nonce +
         "'; frame-ancestors 'none'; form-action 'self'",
     );
@@ -53,6 +53,15 @@ export function reviewApp(
     return undefined;
   });
   app.get('/', c => c.redirect(path));
+  app.get(path + '/record', c => {
+    const action = actions.get(context, id);
+    return c.json({
+      action_id: action.action_id,
+      authorization: action.authorization,
+      execution: action.execution,
+      evidence: action.evidence,
+    });
+  });
   app.get(path, c => {
     const a = actions.get(context, id);
     const data = z.object({ target: z.string(), content: z.string() }).parse(JSON.parse(a.args));
@@ -65,7 +74,7 @@ export function reviewApp(
           <head>
             <meta charset="utf-8" />
             <meta name="viewport" content="width=device-width,initial-scale=1" />
-            <title>Keel · Review draft</title>
+            <title>Kneel · Review draft</title>
             <style>
               body {
                 margin: 8vh auto;
@@ -108,12 +117,16 @@ export function reviewApp(
             </style>
           </head>
           <body>
-            <small>KEEL / LOCAL FIXTURE</small>
+            <small>KNEEL / LOCAL FIXTURE</small>
             <h1>Review release notes</h1>
             <p>Write one draft to <b>${data.target}</b> on ${a.server}.</p>
             <pre>${data.content}</pre>
-            <p>Consent · ${a.authorization}<br />Execution · ${a.execution}</p>
-            <p role="status">${a.evidence}</p>
+            <p>
+              Consent · <span id="authorization">${a.authorization}</span><br />Execution ·
+              <span id="execution">${a.execution}</span>
+            </p>
+            <p id="evidence" role="status">${a.evidence}</p>
+            <button type="button" id="refresh">Refresh action record</button>
             ${pending || resume ? html`<small>Expires ${new Date(a.expires).toISOString()}</small>` : ''}
             <form method="post" action="${path}/decision">
               <input type="hidden" name="digest" value="${a.digest}" /><input
@@ -126,6 +139,23 @@ export function reviewApp(
               ${unknown ? html`<button name="choice" value="check">Check action record</button>` : ''}
             </form>
             <script nonce="${nonce}">
+              const refresh = document.querySelector('#refresh');
+              refresh.addEventListener('click', async () => {
+                refresh.disabled = true;
+                try {
+                  const response = await fetch(location.pathname + '/record', { cache: 'no-store' });
+                  if (!response.ok) throw new Error('Record unavailable');
+                  const record = await response.json();
+                  document.querySelector('#authorization').textContent = record.authorization;
+                  document.querySelector('#execution').textContent = record.execution;
+                  document.querySelector('#evidence').textContent = record.evidence;
+                  // Reload to synchronize the available decision controls with the record.
+                  location.reload();
+                } catch {
+                  document.querySelector('#evidence').textContent = 'Could not refresh the action record. Try again.';
+                  refresh.disabled = false;
+                }
+              });
               const form = document.querySelector('form');
               form.addEventListener('submit', event => {
                 if (form.dataset.busy) {

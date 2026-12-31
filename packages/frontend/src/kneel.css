@@ -1,11 +1,11 @@
 /* Hallmark | genre: modern-minimal | posture: restrained | nav: session rail | footer: none */
 html, body { overflow-x: clip; }
 :root{--ink:#1d2926;--muted:#596961;--line:#dce2dd;--paper:#fff;--wash:#f5f7f4;--green:#12604f;--deep:#094638;--tint:#e3eee8;--amber:#895006;--sans:"IBM Plex Sans","Segoe UI",sans-serif;--mono:Consolas,monospace}
-.keel .auth-screen-button,.preview .primary{background:var(--green);color:var(--paper);box-shadow:none}
-.keel .auth-screen-button:hover,.preview .primary:hover{background:var(--deep)}
-.keel .auth-screen-logo{width:54px;height:54px}
-.keel [data-slot='aui_thread-viewport']:has(.new-agent-welcome){background-image:none}
-.keel :focus-visible,.preview :focus-visible{outline:2px solid var(--green);outline-offset:3px}
+.kneel .auth-screen-button,.preview .primary{background:var(--green);color:var(--paper);box-shadow:none}
+.kneel .auth-screen-button:hover,.preview .primary:hover{background:var(--deep)}
+.kneel .auth-screen-logo{width:54px;height:54px}
+.kneel [data-slot='aui_thread-viewport']:has(.new-agent-welcome){background-image:none}
+.kneel :focus-visible,.preview :focus-visible{outline:2px solid var(--green);outline-offset:3px}
 .preview *{box-sizing:border-box}
 .preview{margin:0;font:15px/1.55 var(--sans);color:var(--ink);background:var(--paper);display:grid;grid-template-columns:238px minmax(0,1fr) 304px;min-height:100dvh}
 .preview button{font:inherit;font-size:14px;font-weight:500;background:transparent;color:inherit;border:1px solid var(--line);border-radius:7px;padding:8px 16px;cursor:pointer}

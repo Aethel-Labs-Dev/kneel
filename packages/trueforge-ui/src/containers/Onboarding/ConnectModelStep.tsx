@@ -34,10 +34,16 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
   const track = useTrackAnalytics();
   const OptionLabel = useSlot('OnboardingOptionLabel');
   const StepFooter = useSlot('OnboardingStepFooter');
+  const AccountConnection = useSlot('ModelAccountConnectionSlot');
 
   const catalogQuery = useModelProviderCatalogQuery({ enabled: true });
-  // Custom providers need a model list, which the guided flow does not collect.
-  const providers = catalogQuery.data?.filter(entry => entry.type !== 'custom');
+  const providers = catalogQuery.data
+    ?.filter(entry => entry.type !== 'custom')
+    .concat({
+      type: 'custom',
+      name: 'xai',
+      models: [{ id: 'grok-4.7', name: 'grok-4-7' }],
+    });
 
   const [pickedType, setPickedType] = useState<string | undefined>(undefined);
   // Until the user picks, the first provider is selected; a connected provider wins when returning from step 2.
@@ -65,7 +71,7 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
   const selected = providers?.find(entry => entry.type === selectedType);
   const trimmedKey = apiKey.trim();
   const canContinue = locked || (selected !== undefined && trimmedKey !== '' && !busy);
-  const keyUrl = selected === undefined ? undefined : providerKeyUrl(selected.type);
+  const keyUrl = selected === undefined ? undefined : providerKeyUrl(selected.name === 'xai' ? 'xai' : selected.type);
   const loadError = catalogQuery.error ? getErrorMessage(catalogQuery.error, 'Failed to load model providers') : null;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -77,9 +83,20 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
     if (!canContinue || selected === undefined) return;
     setFormError(null);
     try {
-      await saveMutation.mutateAsync(
-        buildCreateModelProviderRequest({ entry: selected, draft: { apiKey: trimmedKey, baseUrl: baseUrl.trim() } }),
-      );
+      const request =
+        selected.type === 'custom'
+          ? {
+              type: 'custom',
+              name: 'xai',
+              baseUrl: baseUrl.trim() || 'https://api.x.ai/v1',
+              apiKey: trimmedKey,
+              models: selected.models,
+            }
+          : buildCreateModelProviderRequest({
+              entry: selected,
+              draft: { apiKey: trimmedKey, baseUrl: baseUrl.trim() },
+            });
+      await saveMutation.mutateAsync(request);
       track(AnalyticsEvents.Settings.MODEL_PROVIDER_SAVED, { provider_name: selected.name, mode: 'create' });
       onConnected(selected.type);
     } catch (err) {
@@ -108,7 +125,10 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
             selectedKey={selectedType}
             getKey={entry => entry.type}
             onSelect={entry => {
+              if (entry.type === selectedType) return;
               setPickedType(entry.type);
+              setApiKey('');
+              setBaseUrl('');
               setFormError(null);
             }}
             disabled={fieldsDisabled}
@@ -125,6 +145,8 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
               />
             )}
           />
+
+          {!locked && !providers?.some(provider => provider.type === 'truefoundry') ? <AccountConnection /> : null}
 
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-3">

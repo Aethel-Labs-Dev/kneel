@@ -565,6 +565,9 @@ describe('SaveAgentButton', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Agent name already exists');
+    expect(within(dialog).getByLabelText('Agent name')).toHaveValue('duplicate');
+    expect(within(dialog).getByLabelText('Description')).toHaveValue('Duplicate agent description.');
+    expect(screen.getByRole('dialog', { name: 'Save agent' })).toBeInTheDocument();
   });
 
   it('preserves decoded escapes in validation error messages', async () => {

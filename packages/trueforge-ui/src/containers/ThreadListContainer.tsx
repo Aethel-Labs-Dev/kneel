@@ -497,7 +497,7 @@ function RecentChatsHeading({
   const isHistoryFilter = historyFilterIntent === 'history';
   // Funnel is for browsing history — hide it during Try Agent; show everywhere else when library is on.
   const showFilter = shell?.isLibraryEnabled === true && historyFilterIntent !== 'try-agent';
-  const heading = isHistoryFilter && historyFilter != null ? `Chats for ${historyFilter.agentName}` : 'Chat History';
+  const heading = isHistoryFilter && historyFilter != null ? `Chats for ${historyFilter.agentName}` : 'Recent';
 
   const headingNode = (
     <h2 className="aui-chat-history-heading min-w-0 max-w-full truncate px-2.5 text-xs font-medium uppercase tracking-wider">

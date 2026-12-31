@@ -89,14 +89,14 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
     auto.routing?.enabled === true &&
     auto.routing.candidateModels.includes(pendingRemoval.fullName);
   const lastSelected = selectedNames.length === 1;
-  let removalEffect = ' will no longer be available in TrueForge.';
+  let removalEffect = ' will no longer be available in this workspace.';
   if (lastSelected) {
     removalEffect = ` is the last model in the list, so every TrueFoundry model becomes available again.${
       removalInAuto ? ' It is also removed from Auto Routing. Tier coverage may be affected.' : ''
     }`;
   } else if (removalInAuto) {
     removalEffect =
-      ' is used by Auto Routing. Removing it from TrueForge also removes it from Auto routing. Tier coverage may be affected.';
+      ' is used by Auto Routing. Removing it from the workspace also removes it from Auto routing. Tier coverage may be affected.';
   }
 
   const handleOpenPicker = () => setPickerOpen(true);
@@ -127,7 +127,7 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
-          <p className="mt-1 text-sm text-text-secondary">Choose which models are available in TrueForge.</p>
+          <p className="mt-1 text-sm text-text-secondary">Choose which models are available in this workspace.</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <SearchInput
@@ -198,7 +198,7 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
 
       {pendingRemoval === null ? null : (
         <ConfirmDeleteDialog
-          title="Remove model from TrueForge?"
+          title="Remove model from workspace?"
           confirmLabel="Remove Model"
           description={
             <>

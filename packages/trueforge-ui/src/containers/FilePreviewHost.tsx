@@ -48,7 +48,7 @@ function activeFileTarget(
   selectedPath: string | null,
 ): SandboxFilePreviewTarget | null {
   if (target?.folder == null) return target;
-  if (selectedPath == null) return null;
+  if (selectedPath == null) return target.projectPreview === undefined ? null : target;
   return folderFileTarget({ target, folder: target.folder, path: selectedPath });
 }
 
@@ -86,9 +86,12 @@ export function FilePreviewHost({
   // reopening the same folder starts on its entry file, which the freshly mounted tree reveals.
   if (selection != null && selection.targetKey !== targetKey) setSelection(null);
   const picked = selection != null && selection.targetKey === targetKey ? selection.path : null;
-  const selectedPath = picked ?? target?.folder?.entryPoint ?? null;
+  const isProject = target?.projectPreview !== undefined;
+  const selectedPath = picked ?? (isProject ? null : (target?.folder?.entryPoint ?? null));
   const activeTarget = useMemo(() => activeFileTarget(target, selectedPath), [target, selectedPath]);
-  const loaded = useLoadedFilePreview(activeTarget, reloadToken);
+  const projectLoaded = useLoadedFilePreview(isProject ? target : null, reloadToken);
+  const loaded = useLoadedFilePreview(isProject && selectedPath == null ? null : activeTarget, reloadToken);
+  const view = isProject && selectedPath == null ? projectLoaded.view : loaded.view;
   const placement =
     preview.presentation === 'full' ? 'full' : fillContainer ? 'fill' : compact || isMobile ? 'overlay' : 'side';
 
@@ -133,6 +136,10 @@ export function FilePreviewHost({
     if (targetKey == null) return;
     track(AnalyticsEvents.FilePreview.FOLDER_FILE_SELECTED);
     setSelection({ targetKey, path });
+  };
+  const handleShowProject = () => {
+    track(AnalyticsEvents.FilePreview.PROJECT_OPENED);
+    setSelection(null);
   };
 
   const handleDownload = () => {
@@ -183,9 +190,12 @@ export function FilePreviewHost({
     <FilePreviewPanel
       name={folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath)}
       placement={placement}
-      view={loaded.view}
+      view={view}
+      {...(isProject ? { projectView: projectLoaded.view } : {})}
+      staticHtml={activeTarget?.staticHtml === true}
       onClose={preview.close}
-      {...(canDownload ? { onDownload: handleDownload } : {})}
+      {...(canDownload && (!isProject || picked != null) ? { onDownload: handleDownload } : {})}
+      {...(isProject && picked != null ? { onShowProject: handleShowProject } : {})}
       onReload={reload}
       downloadBusy={downloadBusy}
       {...(shareControl === undefined ? {} : { shareControl })}
@@ -209,7 +219,8 @@ export function FilePreviewHost({
                   onSelect={handleSelectFile}
                 />
               ),
-              fileOpen: selectedPath != null,
+              fileOpen: isProject || selectedPath != null,
+              project: isProject,
             },
           })}
       {...(placement === 'side' && widthPx != null ? { widthPx } : {})}

@@ -16,7 +16,7 @@ const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value) 
 // The fixture outlives the harness. Each immutable draft is its own ledger
 // entry. Publishing a single hard link avoids an effect/receipt crash gap.
 export function createFixture() {
-  const directory = mkdtempSync(join(tmpdir(), 'keel-fixture-'));
+  const directory = mkdtempSync(join(tmpdir(), 'kneel-fixture-'));
   let offline = false;
   function lookup(actionId) {
     if (offline) throw new Error('Ledger offline');
@@ -48,7 +48,7 @@ export function createFixture() {
     return record;
   }
   function server() {
-    const mcp = new McpServer({ name: 'keel-fixture', version: '1.0.0' });
+    const mcp = new McpServer({ name: 'kneel-fixture', version: '1.0.0' });
     mcp.registerTool('read_history', { inputSchema: {} }, () =>
       reply(['Fix reconnect handling', 'Add draft previews']),
     );

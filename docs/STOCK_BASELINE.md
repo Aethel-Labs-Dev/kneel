@@ -1,6 +1,6 @@
-# Keel step 1 — stock TrueForge on Windows
+# Kneel step 1 — stock TrueForge on Windows
 
-Pin 4bcd57a509fb339b44edb0465eb3e286888b358b, detached trueforge-baseline worktree. The main trueforge worktree contains existing Keel changes and was excluded from the application sources. No changes to tracked upstream code, license or database schema.
+Pin 4bcd57a509fb339b44edb0465eb3e286888b358b, detached trueforge-baseline worktree. The main trueforge worktree contains existing Kneel changes and was excluded from the application sources. No changes to tracked upstream code, license or database schema.
 
 Node v24.24.0, pnpm 11.8.0 available. The upstream pin requests pnpm 11.16.0. The existing dependency tree was installed with 11.16.0 and includes tsx 4.23.15 and better-sqlite3 13.0.3.
 
@@ -76,4 +76,8 @@ First launch without NODE_PATH stopped at a CommonJS lookup for @anthropic-ai/sa
 Failed to start server: Only URLs with a scheme in: file, data, and node are supported by the default ESM loader. On Windows, absolute paths must be valid file:// URLs. Received protocol 'e:'
 ```
 
-The startup warning concerns the optional local sandbox. The fatal issue is the raw drive-letter TypeScript import in packages/trueforge/src/util/crossPlatform.ts called by the SQLite migration provider. The existing Keel branch already contains the Windows pathToFileURL adjustment in 7c79168. Keep stock untouched and use Linux for matched unmodified comparisons, or disclose and apply the same platform adjustment on both sides in separate worktrees. The stock frontend dev script also uses POSIX trap. No stock web, chat, approval or recovery result can be inferred from this failed startup. No step 2 work performed.
+The startup warning concerns the optional local sandbox. The fatal issue is the raw drive-letter TypeScript import in packages/trueforge/src/util/crossPlatform.ts called by the SQLite migration provider. The existing Kneel branch already contains the Windows pathToFileURL adjustment in 7c79168. Keep stock untouched and use Linux for matched unmodified comparisons, or disclose and apply the same platform adjustment on both sides in separate worktrees. The stock frontend dev script also uses POSIX trap. No stock web, chat, approval or recovery result can be inferred from this failed startup. No step 2 work performed.
+
+## Linux follow-up
+
+On 28 December 2026 a clean archive of the same stock pin was installed separately under Ubuntu 24.04 WSL2 with Node 24.13.0 and pnpm 11.16.0. The stock in-memory SQLite migration succeeded and a standalone stock server returned `{"status":"ok","version":"0.0.0"}` from `/healthz` against a local SQLite database. The server was stopped after the check. This does not establish browser, chat, approval or full-server recovery behavior. The narrow F7 fixture comparison and its limits are recorded in [KNEEL_F7_COMPARISON.md](KNEEL_F7_COMPARISON.md).

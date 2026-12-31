@@ -1,6 +1,6 @@
 import { buildLoginHref } from './authFetch';
 import './authScreens.css';
-import mark from './keel.svg';
+import { KneelLogo } from './KneelLogo';
 
 /**
  * Pre-auth welcome gate. Rendered when the session probe (`/me`) is unauthenticated
@@ -10,8 +10,8 @@ export function GetStartedScreen() {
   return (
     <main className="auth-screen">
       <div className="auth-screen-card">
-        <img src={mark} alt="" className="auth-screen-logo" />
-        <h1 className="auth-screen-title">Keel</h1>
+        <KneelLogo className="auth-screen-logo" size={54} assemble decorative />
+        <h1 className="auth-screen-title">Kneel</h1>
         <button
           type="button"
           className="auth-screen-button"

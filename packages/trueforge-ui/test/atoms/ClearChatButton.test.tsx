@@ -37,7 +37,7 @@ describe('ClearChatButton', () => {
         </ShellModeProvider>
       </SlotsProvider>,
     );
-    expect(screen.queryByRole('button', { name: 'New Chat' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New Session' })).not.toBeInTheDocument();
   });
 
   it('is hidden on a fresh chat with no messages', () => {
@@ -50,10 +50,10 @@ describe('ClearChatButton', () => {
         </ShellModeProvider>
       </SlotsProvider>,
     );
-    expect(screen.queryByRole('button', { name: 'New Chat' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New Session' })).not.toBeInTheDocument();
   });
 
-  it('is hidden on a fresh draft (New Chat / New Agent)', () => {
+  it('is hidden on a fresh draft (New Session / New Agent)', () => {
     render(
       <SlotsProvider>
         <ShellModeProvider agentConfig={{ mode: 'AgentComposer' }}>
@@ -63,7 +63,7 @@ describe('ClearChatButton', () => {
         </ShellModeProvider>
       </SlotsProvider>,
     );
-    expect(screen.queryByRole('button', { name: 'New Chat' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New Session' })).not.toBeInTheDocument();
   });
 
   it('is visible on mutable sessions', () => {
@@ -76,7 +76,7 @@ describe('ClearChatButton', () => {
         </ShellModeProvider>
       </SlotsProvider>,
     );
-    expect(screen.getByRole('button', { name: 'New Chat' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New Session' })).toBeInTheDocument();
   });
 
   it('calls clearChat when clicked after a chat has started', () => {
@@ -89,8 +89,8 @@ describe('ClearChatButton', () => {
         </ShellModeProvider>
       </SlotsProvider>,
     );
-    expect(screen.getByRole('button', { name: 'New Chat' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'New Chat' }));
+    expect(screen.getByRole('button', { name: 'New Session' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'New Session' }));
   });
 });
 

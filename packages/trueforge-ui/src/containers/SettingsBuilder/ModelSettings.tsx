@@ -46,6 +46,7 @@ import {
   useServerCapabilitiesSettled,
 } from '@/server/ServerContext.js';
 import type { ModelEntry, ModelProviderBase, ModelProviderCatalogEntry } from '@/server/types.js';
+import { useSlot } from '@/theme/SlotsProvider.js';
 import { getErrorMessage } from '@/utils/getErrorMessage.js';
 
 /** A provider drops every model it declares; a single model leaves the rest of the provider intact. */
@@ -122,6 +123,7 @@ const ModelSettings = () => {
   const { columns: autoColumns, turnOn } = useAutoSelection({ auto, modelsByFullName, active: showAutoMode });
 
   const [query, setQuery] = useState('');
+  const AccountConnection = useSlot('ModelAccountConnectionSlot');
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -131,6 +133,7 @@ const ModelSettings = () => {
   const [keyError, setKeyError] = useState<string | null>(null);
   const [customProviderOpen, setCustomProviderOpen] = useState(false);
   const [customProviderToEdit, setCustomProviderToEdit] = useState<ModelProviderBase | null>(null);
+  const [grokPreset, setGrokPreset] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
 
@@ -151,20 +154,33 @@ const ModelSettings = () => {
     [configured, normalizedQuery],
   );
 
-  const matchingAvailable = useMemo(
-    () =>
-      catalog.filter(
-        provider =>
-          provider.type !== 'custom' &&
-          !configuredTypes.has(provider.type) &&
-          (provider.name.toLowerCase().includes(normalizedQuery) ||
-            provider.models.some(
-              model =>
-                model.name.toLowerCase().includes(normalizedQuery) || model.id.toLowerCase().includes(normalizedQuery),
-            )),
-      ),
-    [catalog, configuredTypes, normalizedQuery],
-  );
+  const xaiConfigured = configured.some(provider => provider.name === 'xai');
+  const matchingAvailable = useMemo(() => {
+    const catalogProviders = catalog.filter(
+      provider =>
+        provider.type !== 'custom' &&
+        !configuredTypes.has(provider.type) &&
+        (provider.name.toLowerCase().includes(normalizedQuery) ||
+          provider.models.some(
+            model =>
+              model.name.toLowerCase().includes(normalizedQuery) || model.id.toLowerCase().includes(normalizedQuery),
+          )),
+    );
+    const xaiMatches =
+      !xaiConfigured &&
+      (normalizedQuery.length === 0 ||
+        ['xai', 'grok', 'grok-4-7', 'grok-4.7'].some(value => value.includes(normalizedQuery)));
+    return xaiMatches
+      ? [
+          ...catalogProviders,
+          {
+            type: 'custom',
+            name: 'xAI',
+            models: [{ id: 'grok-4.7', name: 'grok-4-7' }],
+          },
+        ]
+      : catalogProviders;
+  }, [catalog, configuredTypes, normalizedQuery, xaiConfigured]);
 
   const supportedReasoningEfforts = useMemo(() => {
     return catalog.find(provider => provider.type === 'custom')?.supportedReasoningEfforts;
@@ -189,6 +205,7 @@ const ModelSettings = () => {
     if (provider.type === 'custom') {
       closeKeyEditor();
       setFormError(null);
+      setGrokPreset(false);
       setCustomProviderToEdit(provider);
       setCustomProviderOpen(true);
     } else {
@@ -358,7 +375,23 @@ const ModelSettings = () => {
         baseUrl: customProviderToEdit.baseUrl ?? '',
         models: customProviderToEdit.models,
       }
-    : undefined;
+    : grokPreset
+      ? { name: 'xai', baseUrl: 'https://api.x.ai/v1', models: [{ id: 'grok-4.7', name: 'grok-4-7' }] }
+      : undefined;
+
+  const handleAddXai = () => {
+    setFormError(null);
+    setCustomProviderToEdit(null);
+    setGrokPreset(true);
+    setCustomProviderOpen(true);
+  };
+
+  const handleAddCustom = () => {
+    setFormError(null);
+    setCustomProviderToEdit(null);
+    setGrokPreset(false);
+    setCustomProviderOpen(true);
+  };
 
   // The key/endpoint editor is a single centered modal driven by which entry is being edited.
   const editingProvider =
@@ -464,15 +497,7 @@ const ModelSettings = () => {
               <div className="min-w-0 flex-1">
                 <SearchInput query={query} setQuery={setQuery} placeholder="Search providers and models" />
               </div>
-              <Button.Secondary
-                type="button"
-                className="shrink-0 sm:self-auto"
-                onClick={() => {
-                  setFormError(null);
-                  setCustomProviderToEdit(null);
-                  setCustomProviderOpen(true);
-                }}
-              >
+              <Button.Secondary type="button" className="shrink-0 sm:self-auto" onClick={handleAddCustom}>
                 <Icon name="plus" size="1rem" className="mr-1" />
                 Add Custom Provider
               </Button.Secondary>
@@ -514,7 +539,10 @@ const ModelSettings = () => {
                   <div className="overflow-hidden rounded-xl border border-border bg-card-bg">
                     {matchingAvailable.map(provider => {
                       return (
-                        <article key={provider.type} className="border-b border-border p-3 last:border-b-0">
+                        <article
+                          key={`${provider.type}:${provider.name}`}
+                          className="border-b border-border p-3 last:border-b-0"
+                        >
                           <header className="flex flex-col gap-3 sm:flex-row sm:items-center">
                             <div className="flex min-w-0 flex-1 items-center gap-3">
                               <span
@@ -534,6 +562,10 @@ const ModelSettings = () => {
                               type="button"
                               disabled={busy}
                               onClick={() => {
+                                if (provider.name === 'xAI') {
+                                  handleAddXai();
+                                  return;
+                                }
                                 setKeyError(null);
                                 setEditingProviderId(null);
                                 setEditingCatalogType(provider.type);
@@ -554,6 +586,10 @@ const ModelSettings = () => {
                 <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border p-8 text-center text-sm text-text-secondary">
                   {normalizedQuery ? `No providers match “${query.trim()}”.` : 'No model providers yet.'}
                 </div>
+              ) : null}
+
+              {providersReady && !configured.some(provider => provider.name === 'openrouter') ? (
+                <AccountConnection />
               ) : null}
             </div>
 
@@ -600,7 +636,7 @@ const ModelSettings = () => {
             />
 
             <CustomModelProviderForm
-              key={customProviderToEdit?.id ?? 'add-custom-provider'}
+              key={customProviderToEdit?.id ?? (grokPreset ? 'add-grok' : 'add-custom-provider')}
               open={customProviderOpen}
               onOpenChange={open => {
                 setCustomProviderOpen(open);

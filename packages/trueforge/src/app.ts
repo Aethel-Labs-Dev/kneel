@@ -21,6 +21,7 @@ import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
 import { createModelProvidersRouter } from './apis/modelProviders';
 import { createModelsRouter } from './apis/models';
+import { createOpenRouterConnectionRouter } from './apis/openRouterConnection';
 import { createPermissionsRouter } from './apis/permissions';
 import { createRoleAssignmentsRouter } from './apis/roleAssignments';
 import { createSandboxEnvironmentBuildRouter } from './apis/sandboxEnvironmentBuild';
@@ -223,9 +224,9 @@ export function createAppErrorHandler(params: { logger: Logger }): ErrorHandler 
 const openApiDocConfig = {
   openapi: '3.1.0',
   info: {
-    title: 'TrueForge API',
+    title: 'Kneel API',
     description:
-      'HTTP API for the TrueForge agent server (`/api/v1`). Interactive docs are served at `/api/v1/docs` ' +
+      'HTTP API for the Kneel agent server (`/api/v1`). Interactive docs are served at `/api/v1/docs` ' +
       '(OpenAPI JSON at `/api/v1/openapi.json`).\n\n' +
       '**Authentication:** Standalone auth accepts requests without credentials — middleware ' +
       'stamps a local default user. When OIDC or TrueFoundry auth is configured, protected routes require a valid ' +
@@ -652,6 +653,16 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
         configurationStore: deps.configurationStore,
         withTransaction: deps.withTransaction,
+        resolveRequestContext,
+      }),
+      adminAuthMiddleware,
+    ),
+  );
+  app.route(
+    '/api/internal/model-provider-accounts/openrouter',
+    withAuth(
+      createOpenRouterConnectionRouter({
+        resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
         resolveRequestContext,
       }),
       adminAuthMiddleware,

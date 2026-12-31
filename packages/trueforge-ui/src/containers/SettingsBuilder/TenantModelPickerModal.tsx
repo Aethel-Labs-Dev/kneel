@@ -252,7 +252,7 @@ const TenantModelPickerModal = ({
           id={listboxId}
           role="listbox"
           aria-multiselectable
-          aria-label="Models TrueForge can use"
+          aria-label="Available workspace models"
           className="min-h-0 min-w-0 flex-1 overflow-y-auto py-1.5"
         >
           {activeSection

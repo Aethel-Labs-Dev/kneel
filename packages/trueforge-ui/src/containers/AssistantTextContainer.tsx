@@ -87,6 +87,7 @@ export function AssistantTextContainer() {
         isStreaming={isStreaming}
         onDownloadArtifact={handleDownloadArtifact}
         hideSandboxArtifacts={hideSandboxArtifacts}
+        assistantOutput
       />
     ),
     [Markdown, text, isStreaming, handleDownloadArtifact, hideSandboxArtifacts],

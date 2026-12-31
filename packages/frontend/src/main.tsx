@@ -1,8 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
+import { App, appTheme } from './App';
 import './index.css';
-import './keel.css';
+import './kneel.css';
+import './workspace.css';
+
+import { OpenRouterReturn, readOpenRouterReturn } from './OpenRouterConnection';
 import { installMonacoWorkerPublicPath } from './publicPath';
 
 installMonacoWorkerPublicPath();
@@ -12,8 +15,7 @@ if (!root) {
   throw new Error('Root element #root not found');
 }
 
+const providerReturn = readOpenRouterReturn();
 createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+  <StrictMode>{providerReturn ? <OpenRouterReturn callback={providerReturn} theme={appTheme} /> : <App />}</StrictMode>,
 );

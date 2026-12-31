@@ -30,7 +30,7 @@ export function useNamedAgentHeaderState(): NamedAgentHeaderState | null {
 
   const isCreateAgent = shell.mode.isCreateAgent;
   return {
-    name: isCreateAgent ? 'New Agent' : 'New Chat',
+    name: isCreateAgent ? 'New Agent' : 'New Session',
     allowThreadTitle: true,
   };
 }

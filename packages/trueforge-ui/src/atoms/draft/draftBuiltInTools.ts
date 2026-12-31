@@ -6,7 +6,7 @@ type Capabilities = AgentBuilderCapabilitiesResponse['data'] | null;
 
 export const WEB_SEARCH_BUILTIN_TITLE = 'Web search';
 export const WEB_SEARCH_BUILTIN_DESCRIPTION = 'Search the web for up-to-date answers';
-export const TRUEFORGE_BUILTIN_TITLE = 'TrueForge';
+export const TRUEFORGE_BUILTIN_TITLE = 'Kneel';
 export const TRUEFORGE_BUILTIN_DESCRIPTION = 'Create and update agents, schedules, and sandbox environments';
 export const ARTIFACTS_BUILTIN_TITLE = 'Artifacts';
 export const ARTIFACTS_BUILTIN_DESCRIPTION = 'Save, list, open and update artifacts';

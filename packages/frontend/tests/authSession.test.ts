@@ -28,6 +28,19 @@ function createClient(params: { type?: 'default' | 'oidc-connected'; meError?: E
 }
 
 describe('authSession', () => {
+  it('keeps the original standalone subject id while displaying a local account label', async () => {
+    const client = createClient({});
+    const response = await client.auth.me();
+    response.data.subject.id = response.data.subject.displayName = 'trueforge-default';
+    client.auth.me = async () => response;
+    assert.deepEqual(await probeSession(client), {
+      status: 'authenticated',
+      subjectId: 'trueforge-default',
+      displayName: 'Local user',
+      tenantId: 'default',
+    });
+  });
+
   it('detects oidc-connected sessions via auth.me and caches the result', async () => {
     resetOidcSessionCacheForTests();
     assert.equal(getCachedIsOidcConnectedSession(), undefined);

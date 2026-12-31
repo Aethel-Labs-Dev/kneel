@@ -44,6 +44,29 @@ const customProvider: ModelProviderBase<CustomProviderDraft['models'][number]> =
 };
 
 describe('ModelSettings custom provider editing', () => {
+  it('offers xAI from the available providers with the xAI endpoint and model prefilled', async () => {
+    const server = createMockAgentUIServer({
+      catalog: createMockCatalog({
+        modelCatalog: {
+          getModelProviderCatalog: async () => [{ type: 'custom', name: 'custom', models: [] }],
+          listModelProviders: async () => [],
+          createModelProvider: vi.fn(),
+          updateModelProvider: vi.fn(),
+        },
+      }),
+    });
+    render(
+      <ServerProvider server={server}>
+        <ModelSettings />
+      </ServerProvider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Add Grok' })).not.toBeInTheDocument();
+    const xaiRow = await screen.findByRole('heading', { name: 'xAI' });
+    fireEvent.click(within(xaiRow.closest('article') ?? xaiRow).getByRole('button', { name: 'Configure' }));
+    expect(screen.getByPlaceholderText('local-llama')).toHaveValue('xai');
+    expect(screen.getByPlaceholderText('http://localhost:11434/v1')).toHaveValue('https://api.x.ai/v1');
+    expect(screen.getByPlaceholderText('llama3.1:70b')).toHaveValue('grok-4.7');
+  });
   it('opens the custom provider modal from Edit and updates the provider from the prefilled form', async () => {
     const updateModelProvider = vi.fn(async (request: UpdateModelProviderRequest) => ({
       ...customProvider,
@@ -83,6 +106,7 @@ describe('ModelSettings custom provider editing', () => {
     expect(screen.getByPlaceholderText('local-llama')).toHaveAttribute('readonly');
     expect(screen.getByPlaceholderText('http://localhost:11434/v1')).toHaveValue('http://localhost:11434/v1');
     expect(screen.getByPlaceholderText('llama3.1:70b')).toHaveValue('llama3.1:70b');
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(screen.getByPlaceholderText('128000')).toHaveValue(64000);
     expect(screen.getByPlaceholderText('4096')).toHaveValue(2048);
 

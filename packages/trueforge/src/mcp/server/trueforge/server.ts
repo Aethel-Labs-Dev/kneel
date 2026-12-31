@@ -7,13 +7,16 @@ import { registerCustomTools } from './tools/custom';
 import type { WireApiClient } from './wireApiClient';
 
 /** Server-level framing surfaced in the MCP `initialize` response. */
-const TRUEFORGE_SERVER_TITLE = 'TrueForge server';
+const TRUEFORGE_SERVER_TITLE = 'Kneel server';
 
 const TRUEFORGE_INSTRUCTIONS =
-  'Build and configure agents and their supporting entities on the same TrueForge harness you are ' +
+  'Build and configure agents and their supporting entities on the same Kneel harness you are ' +
   'running on: create, update, and read agents, schedules, and sandbox environments, and read the ' +
   'configured models, MCP servers, and skills they can reference. You cannot run agents or execute ' +
-  'turns through this server; it only defines and configures them.';
+  'turns through this server; it only defines and configures them. Creating a sub-agent or updating ' +
+  'the current session draft does not save an agent to the registry. Call create_agent and wait for ' +
+  'it to succeed before saying an agent was created. If create_agent fails or is not called, say the ' +
+  'draft is unsaved and ask the user to use Save Agent.';
 
 /** A tool descriptor with its JSON Schema already compiled to Zod. */
 export interface CompiledMcpTool {

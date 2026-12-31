@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import bannerHero from '../../assets/onboarding/banner-hero.png';
-import TrueForgeLogoDark from '../../icons/trueforge-logo-dark.svg';
+import { BrandLogo, useBrandName } from '../../theme/brand.js';
 
 export type OnboardingFrameProps = {
   title: string;
@@ -22,6 +22,7 @@ const heroFadeStyle = {
 
 /** Full-screen first-run page: heading, step indicator and a card with the branded banner. */
 export function OnboardingFrame({ title, stepper, children }: OnboardingFrameProps) {
+  const brandName = useBrandName();
   return (
     <div
       role="dialog"
@@ -46,7 +47,10 @@ export function OnboardingFrame({ title, stepper, children }: OnboardingFramePro
                 className="pointer-events-none absolute top-[-2.46875rem] right-0 h-[12.5625rem] w-[19.0625rem] max-w-none object-cover"
                 style={heroFadeStyle}
               />
-              <TrueForgeLogoDark className="absolute top-1/2 left-7 h-5 w-[7.675rem] -translate-y-1/2" />
+              <span className="absolute top-1/2 left-7 flex -translate-y-1/2 items-center gap-2 text-base font-semibold text-white">
+                <BrandLogo linked={false} className="size-6" />
+                {brandName}
+              </span>
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
           </div>

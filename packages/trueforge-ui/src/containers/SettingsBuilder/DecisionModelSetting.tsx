@@ -217,7 +217,9 @@ const DecisionModelSetting = ({ server }: { server: DecisionModelCatalogServer }
         Decision models
       </h3>
       <p className="mt-1 text-sm text-text-secondary">
-        Models that make quick classification decisions across the platform. Auto uses the default one.
+        Auto needs a separate decision model with its own API key. Connected Gemini, xAI, Grok, or OpenRouter chat
+        providers are not reused as the decision model. Supported decision providers are OpenAI and custom
+        OpenAI-compatible Decisions endpoints. Auto uses the default one.
       </p>
 
       {loadError ? (

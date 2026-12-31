@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Actions } from '../../src/keel/actions.ts';
+import { Actions } from '../../src/kneel/actions.ts';
 import { operator } from './operator.mjs';
 
 async function setup(t) {
@@ -24,6 +24,24 @@ test('read allowed, unknown operations and unapproved writes blocked even under 
   op.tools.setApprovalPolicy('create_draft', { type: 'allow_session' });
   await assert.rejects(op.tools.callTool({ name: 'create_draft', arguments: op.input }), /claimed/);
   assert.deepEqual(op.counts(), { attempts: 0, effects: 0 });
+});
+test('record endpoint returns only the bound action and redacts draft contents', async t => {
+  const op = await setup(t);
+  const response = await op.app.request(op.path + '/record');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const record = await response.json();
+  assert.deepEqual(record, {
+    action_id: op.id,
+    authorization: 'pending',
+    execution: 'not_started',
+    evidence: 'Awaiting decision',
+  });
+  assert.ok(!JSON.stringify(record).includes(op.input.content));
+  assert.equal((await op.app.request('http://127.0.0.1/api/v1/kneel-actions/other/record')).status, 404);
+  assert.equal((await op.app.request(op.path.replace('127.0.0.1', 'example.com') + '/record')).status, 403);
+  await op.post('approved');
+  assert.equal((await (await op.app.request(op.path + '/record')).json()).execution, 'confirmed');
 });
 test('F2 reject persists and stale approval is refused', async t => {
   const op = await setup(t);
@@ -99,12 +117,14 @@ test('manual check only reads the ledger, unknown never enables retry', async t 
   op.fixture.setOffline(true);
   assert.equal((await op.post('approved')).status, 303);
   assert.equal(op.current().execution, 'unknown');
+  assert.equal((await (await op.app.request(op.path + '/record')).json()).execution, 'unknown');
   assert.match(await op.page(), /Check action record/);
   assert.doesNotMatch(await op.page(), /Approve once|Continue approved action/);
   assert.equal((await op.post('continue')).status, 409);
   op.fixture.setOffline(false);
   assert.equal((await op.post('check')).status, 303);
   assert.equal(op.current().execution, 'confirmed');
+  assert.equal((await (await op.app.request(op.path + '/record')).json()).execution, 'confirmed');
   assert.deepEqual(op.counts(), { attempts: 1, effects: 1 });
 });
 

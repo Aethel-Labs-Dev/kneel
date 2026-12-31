@@ -47,6 +47,11 @@ export function useLoadedFilePreview(target: SandboxFilePreviewTarget | null, re
 
     void (async () => {
       try {
+        if (target.projectPreview !== undefined) {
+          const document = await target.projectPreview();
+          if (!cancelled) setLoaded({ key, blob: null, view: { status: 'project', document, revision: reloadToken } });
+          return;
+        }
         const blob = await target.load();
         if (cancelled) return;
         const result = await readFilePreview(blob, { name: target.name, path: target.path });

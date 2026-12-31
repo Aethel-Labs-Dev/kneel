@@ -81,7 +81,7 @@ describe('TurnHandle.stream()', () => {
     expect(stored?.state.status).toBe('done');
   });
 
-  it('Keel F10: provider timeout terminates once and a new turn can run', async () => {
+  it('Kneel F10: provider timeout terminates once and a new turn can run', async () => {
     const { session } = await createSession();
     const first = await session.createTurn({
       turn_id: mintTestTurnId(),

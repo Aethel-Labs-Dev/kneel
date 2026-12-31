@@ -181,6 +181,42 @@ describe('agents router', () => {
     expect(updatedJson.data).not.toHaveProperty('metadata');
   });
 
+  it('persists a QA triage agent and keeps the registry unchanged when create fails', async () => {
+    const qaManifest = {
+      model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
+      instructions:
+        'You are a QA triage assistant. For each issue description, reply in exactly three lines labeled Summary, Severity, and Next check.',
+    };
+    const created = await router.request(
+      '/',
+      jsonInit('POST', {
+        name: 'qa-triage-test',
+        description: 'Test agent that triages an issue into summary, severity, and next check.',
+        manifest: qaManifest,
+      }),
+    );
+    expect(created.status).toBe(201);
+    const createdJson = (await created.json()) as { data: WireAgent };
+    expect(createdJson.data.manifest.instructions).toBe(qaManifest.instructions);
+
+    const listed = await router.request('/');
+    const listedJson = (await listed.json()) as { data: WireAgent[] };
+    expect(listedJson.data.some(agent => agent.name === 'qa-triage-test')).toBe(true);
+
+    const duplicate = await router.request(
+      '/',
+      jsonInit('POST', {
+        name: 'qa-triage-test',
+        description: 'Should not replace the saved agent.',
+        manifest: qaManifest,
+      }),
+    );
+    expect(duplicate.status).toBe(409);
+    const afterFailure = await router.request(`/${createdJson.data.id}`);
+    const afterFailureJson = (await afterFailure.json()) as { data: WireAgent };
+    expect(afterFailureJson.data.manifest.instructions).toBe(qaManifest.instructions);
+  });
+
   it('PUT with only manifest keeps the stored description', async () => {
     const created = await router.request(
       '/',

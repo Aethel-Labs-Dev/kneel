@@ -67,7 +67,12 @@ export async function probeSession(client: TrueForge = probeClient): Promise<Ses
     return {
       status: 'authenticated',
       subjectId: data.subject.id,
-      displayName: data.subject.displayName,
+      displayName:
+        data.type === 'default' &&
+        data.subject.id === 'trueforge-default' &&
+        data.subject.displayName === 'trueforge-default'
+          ? 'Local user'
+          : data.subject.displayName,
       tenantId: data.tenantId,
     };
   } catch {

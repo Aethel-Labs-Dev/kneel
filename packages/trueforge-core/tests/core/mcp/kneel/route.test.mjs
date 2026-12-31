@@ -61,7 +61,7 @@ test('stock ToolSet boundaries against the independent MCP fixture', async t => 
     arguments: { target: 'release-notes.md', content: 'Fix reconnect handling' },
   };
   async function connect() {
-    const client = new Client({ name: 'keel-route', version: '1' });
+    const client = new Client({ name: 'kneel-route', version: '1' });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await fixture.server().connect(b);
     await client.connect(a);

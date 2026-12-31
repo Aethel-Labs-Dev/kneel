@@ -161,8 +161,8 @@ export function StackChatPanel({ className, threadHeaderEnd }: StackChatPanelPro
                 {showNewActions && !chatChromeActionsVisible ? (
                   <button
                     type="button"
-                    aria-label="New Chat"
-                    title="New Chat"
+                    aria-label="New Session"
+                    title="New Session"
                     className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
                     onClick={handleNewChat}
                   >

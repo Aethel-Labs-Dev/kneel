@@ -49,6 +49,26 @@ const builtInProvider: ModelProviderBase = {
   name: 'OpenAI',
   models: [{ id: 'gpt-4.1', name: 'gpt-4-1' }],
 };
+const geminiProvider: ModelProviderBase = {
+  id: 'google-gemini',
+  type: 'google-gemini',
+  name: 'Google Gemini',
+  models: [{ id: 'gemini-2.5-flash', name: 'gemini-2-5-flash' }],
+};
+const xaiProvider: ModelProviderBase = {
+  id: 'xai',
+  type: 'custom',
+  name: 'xai',
+  baseUrl: 'https://api.x.ai/v1',
+  models: [{ id: 'grok-4.7', name: 'grok-4-7' }],
+};
+const openRouterProvider: ModelProviderBase = {
+  id: 'openrouter',
+  type: 'custom',
+  name: 'openrouter',
+  baseUrl: 'https://openrouter.ai/api/v1',
+  models: [{ id: 'openai/gpt-4o', name: 'openai-gpt-4o' }],
+};
 
 const autoOff: TenantConfiguration = {
   webSearch: { enabled: true },
@@ -62,11 +82,13 @@ function renderSettings({
   configuration = autoOff,
   decisionModelsEnabled = true,
   failCreate,
+  providers = [builtInProvider],
 }: {
   models?: DecisionModelBase[];
   configuration?: TenantConfiguration;
   decisionModelsEnabled?: boolean;
   failCreate?: Error;
+  providers?: ModelProviderBase[];
 }) {
   // The fake keeps the list so a refetch after a change shows it.
   let rows = [...models];
@@ -117,7 +139,7 @@ function renderSettings({
     catalog: createMockCatalog({
       modelCatalog: {
         getModelProviderCatalog: async () => [],
-        listModelProviders: async () => [builtInProvider],
+        listModelProviders: async () => providers,
         createModelProvider: vi.fn(),
         updateModelProvider: vi.fn(),
       },
@@ -158,12 +180,26 @@ describe('ModelSettings decision models', () => {
   });
 
   it('offers the presets and holds the Auto switch until a default decision model exists', async () => {
-    renderSettings({});
+    renderSettings({ providers: [builtInProvider, geminiProvider, xaiProvider, openRouterProvider] });
 
     expect(await screen.findByRole('button', { name: 'Configure openai' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Configure custom' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Google Gemini' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit xai' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit openrouter' })).toBeInTheDocument();
     const toggle = await screen.findByRole('switch', { name: 'Auto model routing' });
     expect(toggle).toBeDisabled();
-    expect(screen.getByText('Set up a decision model below to turn on Auto.')).toBeInTheDocument();
+    expect(screen.getByText('Auto needs a separate decision model below.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Auto needs a separate decision model with its own API key. Connected Gemini, xAI, Grok, or OpenRouter chat providers are not reused. Add an OpenAI or custom Decisions API model below.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Auto needs a separate decision model with its own API key. Connected Gemini, xAI, Grok, or OpenRouter chat providers are not reused as the decision model. Supported decision providers are OpenAI and custom OpenAI-compatible Decisions endpoints. Auto uses the default one.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('creates a preset with a suggested name and the typed key, then frees the switch', async () => {

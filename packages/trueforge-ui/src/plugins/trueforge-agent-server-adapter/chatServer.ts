@@ -25,6 +25,7 @@ import type {
   UserMessage,
   UserMessageContent,
 } from '../../server/types.js';
+import { createdByLabel } from '../../utils/createdBySubject.js';
 import { createTrueForgeClient, type CreateTrueForgeClientOptions } from './client.js';
 import { toUiEventItem, toUiInboundEvent, toUiStreamingEvent, toUiTurnState } from './toUiTurnState.js';
 import type { HarnessAgentSpec, HarnessMcpServerMount, HarnessSkillMount } from './types.js';
@@ -96,7 +97,7 @@ function toUiSession(session: TrueForgeApi.Session): HarnessUiSession {
     id: session.id,
     isMutable: session.agent.type === 'inline',
     isCreateAgent: readSessionIsCreateAgent(session.metadata),
-    createdBy: { id: session.createdBySubject.subjectId, displayName: session.createdBySubject.subjectDisplayName },
+    createdBy: { id: session.createdBySubject.subjectId, displayName: createdByLabel(session.createdBySubject) },
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
     lastTurnDetails: session.lastTurnDetails ?? null,

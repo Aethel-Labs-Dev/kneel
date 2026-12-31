@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
+import { useBrandName } from '../../theme/brand.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import { ConnectMcpStep } from './ConnectMcpStep.js';
 import { ConnectModelStep } from './ConnectModelStep.js';
@@ -23,6 +24,7 @@ export function OnboardingContainer({ onComplete }: OnboardingContainerProps) {
   const Frame = useSlot('OnboardingFrame');
   const Stepper = useSlot('OnboardingStepper');
   const track = useTrackAnalytics();
+  const brandName = useBrandName();
   const [step, setStep] = useState<OnboardingStep>('model');
   const [connectedType, setConnectedType] = useState<string | undefined>(undefined);
 
@@ -32,7 +34,7 @@ export function OnboardingContainer({ onComplete }: OnboardingContainerProps) {
 
   return (
     <Frame
-      title="Get started with TrueForge"
+      title={brandName ? `Get started with ${brandName}` : 'Get started'}
       stepper={<Stepper steps={STEP_LABELS} currentIndex={STEPS.indexOf(step)} />}
     >
       {step === 'model' ? (

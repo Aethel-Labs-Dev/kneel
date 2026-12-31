@@ -1,6 +1,7 @@
 'use client';
 
 import { Icon } from '../../icons/Icon.js';
+import { useBrandName } from '../../theme/brand.js';
 import { auiButtonClass } from '../lib/buttonClasses.js';
 import { Button } from '../primitives/Button.js';
 
@@ -11,6 +12,7 @@ export type AutoAvailableCardProps = {
 
 /** Non-modal corner card: Auto is an opt-in nudge, so it must not block the chat behind it. */
 export function AutoAvailableCard({ onConfigure, onDismiss }: AutoAvailableCardProps) {
+  const brand = useBrandName();
   return (
     <div
       role="status"
@@ -24,7 +26,8 @@ export function AutoAvailableCard({ onConfigure, onDismiss }: AutoAvailableCardP
         <div className="min-w-0 flex-1">
           <div className="text-sm leading-snug font-semibold">Auto model routing is available</div>
           <p className="text-text-secondary mt-1 text-sm leading-snug">
-            Let TrueForge pick the best model for each task. Turn it on in Settings.
+            {brand ? `Let ${brand} pick the best model for each task.` : 'Automatically pick a model for each task.'}{' '}
+            Turn it on in Settings.
           </p>
         </div>
         <button

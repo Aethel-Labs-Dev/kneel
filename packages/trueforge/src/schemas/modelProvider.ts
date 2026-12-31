@@ -147,7 +147,7 @@ export const ConfiguredModelOutputSchema = z
       .string()
       .min(1)
       .optional()
-      .describe('Set when reasoning effort or context length is not configured; may affect TrueForge performance.'),
+      .describe('Set when reasoning effort or context length is not configured; may affect Kneel performance.'),
     unavailable: z
       .boolean()
       .optional()

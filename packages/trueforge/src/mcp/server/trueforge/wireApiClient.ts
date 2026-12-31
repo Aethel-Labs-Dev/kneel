@@ -5,7 +5,7 @@ export class WireApiError extends Error {
   readonly body: unknown;
 
   constructor(statusCode: number, body: unknown) {
-    super(`TrueForge API request failed with status ${String(statusCode)}`);
+    super(`Kneel API request failed with status ${String(statusCode)}`);
     this.name = 'WireApiError';
     this.statusCode = statusCode;
     this.body = body;
@@ -33,7 +33,7 @@ function responseBody(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    return { error: { message: 'The TrueForge API returned a non-JSON response.' } };
+    return { error: { message: 'The Kneel API returned a non-JSON response.' } };
   }
 }
 

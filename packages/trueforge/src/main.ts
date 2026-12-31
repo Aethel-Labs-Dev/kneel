@@ -825,7 +825,7 @@ try {
       });
     }
   } else {
-    logger.info('TrueForge starting', { mode: 'distributed' });
+    logger.info('Kneel starting', { mode: 'distributed' });
   }
 
   const { activeTurns, app, controller, destroyDb, redis, requestReplyRouter } = configuration.STANDALONE

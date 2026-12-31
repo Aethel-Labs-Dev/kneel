@@ -5,14 +5,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createFixture } from '../../../trueforge-core/tests/core/mcp/keel/fixture.mjs';
-import { ipcTransport } from '../../../trueforge-core/tests/core/mcp/keel/ipc.mjs';
-import { Actions } from '../../src/keel/actions.ts';
+import { createFixture } from '../../../trueforge-core/tests/core/mcp/kneel/fixture.mjs';
+import { ipcTransport } from '../../../trueforge-core/tests/core/mcp/kneel/ipc.mjs';
+import { Actions } from '../../src/kneel/actions.ts';
 
 const context = { operator: 'local', session: 'session-1', turn: 'turn-1' };
 function harness(t) {
   const fixture = createFixture(),
-    dir = mkdtempSync(join(tmpdir(), 'keel-runtime-')),
+    dir = mkdtempSync(join(tmpdir(), 'kneel-runtime-')),
     file = join(dir, 'actions.sqlite');
   t.after(() => {
     for (const path of [dir, fixture.directory]) rmSync(path, { recursive: true, force: true, maxRetries: 3 });

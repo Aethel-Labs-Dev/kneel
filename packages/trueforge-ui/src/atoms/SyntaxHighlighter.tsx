@@ -18,6 +18,7 @@ import { Icon } from '../icons/Icon.js';
 import { useOptionalContentClassNames } from '../theme/ThemeProvider.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
+import { Button } from './primitives/Button.js';
 
 export type SyntaxHighlighterProps = {
   code: string;
@@ -25,6 +26,7 @@ export type SyntaxHighlighterProps = {
   darkTheme?: boolean;
   className?: string;
   showLineNumbers?: boolean;
+  onPreviewHtml?: () => void;
 };
 
 /** Drop a single trailing newline so line numbers do not paint an empty last row. */
@@ -47,7 +49,14 @@ function applyLineNumberClassName(children: ReactNode, className: string | undef
   });
 }
 
-function SyntaxHighlighterImpl({ code, language, darkTheme, className, showLineNumbers }: SyntaxHighlighterProps) {
+function SyntaxHighlighterImpl({
+  code,
+  language,
+  darkTheme,
+  className,
+  showLineNumbers,
+  onPreviewHtml,
+}: SyntaxHighlighterProps) {
   const classNames = useOptionalContentClassNames();
   const style = darkTheme ? oneDark : oneLight;
   const [copied, setCopied] = useState(false);
@@ -68,6 +77,13 @@ function SyntaxHighlighterImpl({ code, language, darkTheme, className, showLineN
         className,
       )}
     >
+      {onPreviewHtml ? (
+        <div className="flex border-b border-border bg-card-bg py-1.5 pr-12 pl-2">
+          <Button.Secondary type="button" size="small" onClick={onPreviewHtml}>
+            Preview HTML
+          </Button.Secondary>
+        </div>
+      ) : null}
       <button
         type="button"
         onClick={handleCopy}

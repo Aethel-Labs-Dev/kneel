@@ -11,7 +11,7 @@ async function setup(t) {
   t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));
   async function connect() {
     const [a, b] = InMemoryTransport.createLinkedPair();
-    const client = new Client({ name: 'keel-test', version: '1.0.0' });
+    const client = new Client({ name: 'kneel-test', version: '1.0.0' });
     await fixture.server().connect(b);
     await client.connect(a);
     t.after(() => client.close());

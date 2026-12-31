@@ -104,6 +104,7 @@ import { MessageCancelledBanner } from '../atoms/MessageCancelledBanner.js';
 import { MessageErrorBanner } from '../atoms/MessageErrorBanner.js';
 import { MessageIndicator } from '../atoms/MessageIndicator.js';
 import { MessageTimestamp } from '../atoms/MessageTimestamp.js';
+import { ModelAccountConnectionSlot } from '../atoms/ModelAccountConnectionSlot.js';
 import { MonacoEditorCore } from '../atoms/MonacoEditorCore.js';
 import { OnboardingConnectorRow } from '../atoms/onboarding/OnboardingConnectorRow.js';
 import { OnboardingFrame } from '../atoms/onboarding/OnboardingFrame.js';
@@ -123,10 +124,12 @@ import { ScheduleTaskFullScreenEditor } from '../atoms/schedules/ScheduleTaskFul
 import { SchedulesButton } from '../atoms/SchedulesButton.js';
 import { ScrollToBottomButton } from '../atoms/ScrollToBottomButton.js';
 import { SelectAgentEmptyState } from '../atoms/SelectAgentEmptyState.js';
+import { OutputOptions, SessionOutputCard } from '../atoms/SessionOutput.js';
 import { SessionsBrowserButton } from '../atoms/SessionsBrowserButton.js';
 import { ShareChatButton } from '../atoms/ShareChatButton.js';
 import { ShareSessionDialog } from '../atoms/ShareSessionDialog.js';
 import { ShellActionsActionSlot } from '../atoms/ShellActionsActionSlot.js';
+import { SidebarRailExtra } from '../atoms/SidebarRailExtra.js';
 import { MessageListSkeleton } from '../atoms/Skeletons.js';
 import { SubAgentCard } from '../atoms/SubAgentCard.js';
 import { SyntaxHighlighter } from '../atoms/SyntaxHighlighter.js';
@@ -207,6 +210,7 @@ export const defaultSlots = {
   AccordionSummary,
   AccordionDetails,
   BrandLogo,
+  SidebarRailExtra,
   AgentSearchListPanel,
   ComposerAssistantAgentsPicker,
   ComposerShell,
@@ -257,6 +261,8 @@ export const defaultSlots = {
   MarkdownTable,
   MermaidDiagram,
   SyntaxHighlighter,
+  OutputOptions,
+  SessionOutputCard,
   OpenUiFenceBlock,
   SandboxArtifactDownload,
   PushArtifactResult,
@@ -365,5 +371,6 @@ export const defaultSlots = {
   Toast,
   ToastStack,
   ShellActionsActionSlot,
+  ModelAccountConnectionSlot,
   UserAvatar,
 } satisfies AtomSlots;

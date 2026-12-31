@@ -44,11 +44,26 @@ function renderStep({
 }
 
 describe('ConnectModelStep', () => {
-  it('lists catalog providers without the custom one and preselects the first', async () => {
+  it('lists catalog providers and xAI, and preselects the first', async () => {
     renderStep();
     const options = await screen.findAllByRole('option');
-    expect(options).toHaveLength(2);
+    expect(options).toHaveLength(3);
     expect(options[0]).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('creates xAI with the xAI endpoint and selected API key', async () => {
+    const { createModelProvider, onConnected } = renderStep();
+    fireEvent.click(await screen.findByRole('option', { name: 'xAI' }));
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'test-key' } });
+    fireEvent.click(screen.getByRole('button', { name: /Continue/ }));
+    await waitFor(() => expect(onConnected).toHaveBeenCalledWith('custom'));
+    expect(createModelProvider).toHaveBeenCalledWith({
+      type: 'custom',
+      name: 'xai',
+      baseUrl: 'https://api.x.ai/v1',
+      apiKey: 'test-key',
+      models: [{ id: 'grok-4.7', name: 'grok-4-7' }],
+    });
   });
 
   it('disables Continue until an API key is entered', async () => {

@@ -97,26 +97,27 @@ describe('CustomModelProviderForm', () => {
 
   it('does not prefill Context length or Max output tokens', () => {
     renderForm();
-    // Advanced is expanded by default, so the limits are visible immediately.
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
     expect((screen.getByPlaceholderText('128000') as HTMLInputElement).value).toBe('');
     expect((screen.getByPlaceholderText('4096') as HTMLInputElement).value).toBe('');
   });
 
-  it('requires both limits: submitting with them empty shows the error and does not submit', () => {
+  it('submits without optional model limits', async () => {
     const onAdd = renderForm();
-    fillVisible(); // Advanced is expanded by default; the limits are visible but empty.
+    fillVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
-    expect(screen.getByText(/Set the model.s context window/)).toBeInTheDocument();
-    expect(onAdd).not.toHaveBeenCalled();
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+    expect(onAdd.mock.calls[0]?.[0].models[0].properties).toBeUndefined();
   });
 
   it('keeps a newly added model clean after a failed submit attempt', () => {
     renderForm();
-    fillVisible(); // model 1 visible-valid, limits still empty
-    fireEvent.click(screen.getByRole('button', { name: 'Add provider' })); // reveals model 1's limit errors
-    expect(screen.getByText(/Set the model.s context window/)).toBeInTheDocument();
-
+    fillVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    fireEvent.change(screen.getByPlaceholderText('128000'), { target: { value: '-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add model' }));
+
     // The freshly added (untouched) model must not inherit "required" errors from the submit attempt.
     expect(screen.queryByText('Model ID is required.')).not.toBeInTheDocument();
     expect(screen.queryByText('Model name is required.')).not.toBeInTheDocument();
@@ -251,6 +252,7 @@ describe('CustomModelProviderForm', () => {
     expect(screen.getByPlaceholderText('http://localhost:11434/v1')).toHaveValue('http://localhost:11434/v1');
     expect(screen.getByPlaceholderText('llama3.1:70b')).toHaveValue('llama3.1:70b');
     expect(screen.getByPlaceholderText('llama-3-1-70b')).toHaveValue('llama-3-1-70b');
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(screen.getByPlaceholderText('128000')).toHaveValue(64000);
     expect(screen.getByPlaceholderText('4096')).toHaveValue(2048);
     expect(screen.getByRole('button', { name: 'high' })).toHaveAttribute('aria-pressed', 'true');

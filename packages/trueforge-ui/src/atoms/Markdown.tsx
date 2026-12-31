@@ -1,10 +1,15 @@
 'use client';
 
 import type { ComponentType, ReactNode } from 'react';
-import { useMemo, useRef } from 'react';
+import { useCallback, useId, useMemo, useRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
+import { AnalyticsEvents } from '../analytics/events.js';
+import { SessionOutputContainer } from '../containers/SessionOutputContainer.js';
+import { useFilePreviewTurnId, useOptionalFilePreview } from '../filePreview/FilePreviewContext.js';
+import { FILE_PREVIEW_BYTE_LIMIT } from '../filePreview/readFilePreview.js';
 import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import { useOptionalContentClassNames } from '../theme/ThemeProvider.js';
 import { ExternalUrlConfirmProvider, MarkdownExternalImage, MarkdownExternalLink } from './externalUrlConfirm.js';
@@ -41,6 +46,8 @@ export type MarkdownProps = {
   sandboxDownloadReadOnlyTooltip?: string;
   /** Renders no `sandbox_artifacts` blocks, e.g. when the same message already previews its saved artifacts. */
   hideSandboxArtifacts?: boolean;
+  /** Enables preview affordances for generated files and UI. */
+  assistantOutput?: boolean;
   className?: string;
 };
 
@@ -61,6 +68,41 @@ export function getActiveStreamingFenceCode(content: string): string | null {
   return content.slice(open.after).replace(/\n$/, '');
 }
 
+/** Some models attach the first OpenUI fence directly to the preceding sentence. */
+function repairTrailingOpenUiFence(content: string): string {
+  const inlineFence = /[^\s`][ \t]*(```openui[ \t]*\r?\n)(?=[ \t]*root[ \t]*=)/.exec(content);
+  const marker = inlineFence?.[1];
+  if (inlineFence == null || marker == null) {
+    return content;
+  }
+  const start = inlineFence.index + inlineFence[0].length - marker.length;
+  const prefix = content.slice(0, start);
+  const body = content.slice(start + marker.length);
+  if (/^\s*(?:`{3,}|~{3,})/m.test(prefix) || !/\r?\n```[ \t]*\s*$/.test(body)) {
+    return content;
+  }
+  return `${prefix.trimEnd()}\n\n${content.slice(start)}`;
+}
+
+/** Keep assistant single line breaks visible without turning blank-line paragraphs into one block. */
+export function preserveSingleLineBreaks(content: string): string {
+  const parts = content.split(/(```[\s\S]*?```|~~~[\s\S]*?~~~)/g);
+  return parts
+    .map((part, index) => {
+      if (index % 2 === 1) {
+        return part;
+      }
+      const openFence = part.search(/(^|\n)(`{3,}|~{3,})/);
+      if (openFence === -1) {
+        return part.replace(/([^\n])\n(?!\n)/g, '$1  \n');
+      }
+      const prefix = part.slice(0, openFence);
+      const fence = part.slice(openFence);
+      return `${prefix.replace(/([^\n])\n(?!\n)/g, '$1  \n')}${fence}`;
+    })
+    .join('');
+}
+
 function makeComponents(opts: {
   isStreaming?: boolean;
   /** Latest unmatched fence body; read via ref so `components` identity stays stable across growth. */
@@ -79,6 +121,8 @@ function makeComponents(opts: {
   MarkdownTable: ComponentType<MarkdownTableProps>;
   MermaidDiagram: ComponentType<MermaidDiagramProps>;
   inlineCodeClassName?: string;
+  previewHtml?: (input: { code: string; offset: number }) => void;
+  sessionOutputId?: string;
 }): Components {
   const {
     isStreaming,
@@ -96,6 +140,8 @@ function makeComponents(opts: {
     MarkdownTable,
     MermaidDiagram,
     inlineCodeClassName,
+    previewHtml,
+    sessionOutputId,
   } = opts;
 
   return {
@@ -116,10 +162,11 @@ function makeComponents(opts: {
     pre({ children }: { children?: ReactNode }) {
       return <>{children}</>;
     },
-    code({ className, children }) {
+    code({ className, children, node }) {
       const language = /language-(\w+)/.exec(className ?? '')?.[1];
       const raw = String(children ?? '');
       const code = raw.replace(/\n$/, '');
+      const offset = node?.position?.start.offset;
 
       // Unlabeled fences share the missing language-* className with inline `code`; fenced
       // bodies keep a trailing newline in the AST, so use that to keep them as blocks.
@@ -136,6 +183,19 @@ function makeComponents(opts: {
 
       if (language === 'openui') {
         return <OpenUiFenceBlock content={code} isStreaming={isStreaming} darkTheme={darkTheme} />;
+      }
+
+      if (language === 'kneel_output' && sessionOutputId !== undefined && offset !== undefined) {
+        if (isStreaming === true) return <p className="my-2 text-xs text-text-secondary">Preparing output…</p>;
+        const source = sliceNodeSource({ content: getContent(), position: node?.position });
+        if (source != null && /\n[ \t]*(?:`{3,}|~{3,})[ \t]*$/.test(source.trimEnd())) {
+          return <SessionOutputContainer source={code} id={`${sessionOutputId}-${offset}`} />;
+        }
+        return (
+          <p className="my-2 text-sm text-text-secondary">
+            The generated output is incomplete. Ask the agent to regenerate it.
+          </p>
+        );
       }
 
       if (language === 'sandbox_artifacts') {
@@ -176,7 +236,22 @@ function makeComponents(opts: {
         );
       }
 
-      return <SyntaxHighlighter code={code} language={language} darkTheme={darkTheme} />;
+      const canPreview =
+        previewHtml != null &&
+        isStreaming !== true &&
+        language?.toLowerCase() === 'html' &&
+        offset !== undefined &&
+        code.length <= FILE_PREVIEW_BYTE_LIMIT &&
+        /^\s*(?:<!doctype\s+html\b|<html[\s>])/i.test(code) &&
+        /<\/html>\s*$/i.test(code);
+      return (
+        <SyntaxHighlighter
+          code={code}
+          language={language}
+          darkTheme={darkTheme}
+          {...(canPreview ? { onPreviewHtml: () => previewHtml({ code, offset }) } : {})}
+        />
+      );
     },
   };
 }
@@ -191,6 +266,7 @@ export function Markdown({
   readOnly,
   sandboxDownloadReadOnlyTooltip,
   hideSandboxArtifacts,
+  assistantOutput,
   className,
 }: MarkdownProps) {
   const mode = useThemeMode();
@@ -201,12 +277,35 @@ export function Markdown({
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
   const MarkdownTable = useSlot('MarkdownTable');
   const MermaidDiagram = useSlot('MermaidDiagram');
+  const openFile = useOptionalFilePreview()?.open;
+  const turnId = useFilePreviewTurnId();
+  const previewId = useId();
+  const track = useTrackAnalytics();
+  const openHtml = useCallback(
+    ({ code, offset }: { code: string; offset: number }) => {
+      if (openFile == null || turnId == null) return;
+      track(AnalyticsEvents.FilePreview.RESPONSE_HTML_OPENED);
+      openFile({
+        name: 'index.html',
+        path: `response/${previewId}/${offset}/index.html`,
+        turnId,
+        staticHtml: true,
+        load: () => Promise.resolve(new Blob([code], { type: 'text/html' })),
+      });
+    },
+    [openFile, turnId, previewId, track],
+  );
+  const previewHtml = assistantOutput && openFile != null && turnId != null ? openHtml : undefined;
+  const sessionOutputId = assistantOutput && openFile != null && turnId != null ? previewId : undefined;
+  const renderedContent = preserveSingleLineBreaks(
+    assistantOutput && isStreaming !== true ? repairTrailingOpenUiFence(content) : content,
+  );
 
   // Ref keeps `components` stable while the active fence grows so completed Prism trees do not remount.
   const activeFenceCodeRef = useRef<string | null>(null);
   activeFenceCodeRef.current = isStreaming === true ? getActiveStreamingFenceCode(content) : null;
   const contentRef = useRef(content);
-  contentRef.current = content;
+  contentRef.current = renderedContent;
 
   const components = useMemo(
     () =>
@@ -226,6 +325,8 @@ export function Markdown({
         MarkdownTable,
         MermaidDiagram,
         inlineCodeClassName: classNames.inlineCode,
+        ...(previewHtml == null ? {} : { previewHtml }),
+        ...(sessionOutputId == null ? {} : { sessionOutputId }),
       }),
     [
       isStreaming,
@@ -241,6 +342,8 @@ export function Markdown({
       MarkdownTable,
       MermaidDiagram,
       classNames.inlineCode,
+      previewHtml,
+      sessionOutputId,
     ],
   );
 
@@ -250,7 +353,7 @@ export function Markdown({
         className={cn('aui-markdown markdown-body min-w-0 max-w-full overflow-x-clip', classNames.markdown, className)}
       >
         <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={components}>
-          {content}
+          {renderedContent}
         </ReactMarkdown>
       </div>
     </ExternalUrlConfirmProvider>

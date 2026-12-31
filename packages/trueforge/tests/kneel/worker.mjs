@@ -1,10 +1,10 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { fixtureToolSet } from '../../../trueforge-core/tests/core/mcp/keel/fixture-toolset.mjs';
-import { ipcTransport } from '../../../trueforge-core/tests/core/mcp/keel/ipc.mjs';
-import { Actions } from '../../src/keel/actions.ts';
-import { protectedCall } from '../../src/keel/consent.ts';
+import { fixtureToolSet } from '../../../trueforge-core/tests/core/mcp/kneel/fixture-toolset.mjs';
+import { ipcTransport } from '../../../trueforge-core/tests/core/mcp/kneel/ipc.mjs';
+import { Actions } from '../../src/kneel/actions.ts';
+import { protectedCall } from '../../src/kneel/consent.ts';
 const [file, mode] = process.argv.slice(2);
-const client = new Client({ name: 'keel', version: '1' });
+const client = new Client({ name: 'kneel', version: '1' });
 await client.connect(ipcTransport(process));
 const actions = new Actions(file);
 const context = { operator: 'local', session: 'session-1', turn: 'turn-1' };

@@ -25,6 +25,10 @@ export type SandboxFilePreviewTarget = {
   folder?: FilePreviewFolder;
   /** Present for versioned artifacts so the preview header can offer Share. */
   artifact?: Artifact;
+  /** HTML copied from a chat response is displayed as a static document. */
+  staticHtml?: boolean;
+  /** A browser project opens on the isolated entry point before the user chooses a source file. */
+  projectPreview?: () => Promise<string>;
 };
 
 export type FilePreviewPresentation = 'panel' | 'full';

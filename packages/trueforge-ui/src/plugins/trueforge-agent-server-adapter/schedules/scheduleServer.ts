@@ -13,6 +13,7 @@ import type {
   ScheduleStatus,
   UpdateScheduleRequest,
 } from '../../../server/types.js';
+import { createdByLabel } from '../../../utils/createdBySubject.js';
 import { loadAgentIndex, resolveAgentName, type AgentIndex } from '../agentsList.js';
 import { toListResult } from '../chatServer.js';
 
@@ -78,7 +79,7 @@ function toUiScheduleRun(wire: TrueForgeApi.ScheduleRun): ScheduleRun {
     status: wire.status,
     reason: wire.reason,
     triggeredAt: wire.triggeredAt == null ? null : toIsoInstant(wire.triggeredAt),
-    triggeredBy: wire.createdBySubject.subjectDisplayName || wire.createdBySubject.subjectId,
+    triggeredBy: createdByLabel(wire.createdBySubject),
     sessionId: wire.sessionId,
   };
 }

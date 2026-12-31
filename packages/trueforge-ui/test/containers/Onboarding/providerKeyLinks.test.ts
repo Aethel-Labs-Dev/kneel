@@ -14,6 +14,7 @@ describe('providerKeyLinks', () => {
 
   it('capitalizes catalog names', () => {
     expect(formatProviderName('openai')).toBe('Openai');
+    expect(formatProviderName('xai')).toBe('xAI');
     expect(formatProviderName('')).toBe('');
   });
 });

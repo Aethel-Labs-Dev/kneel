@@ -91,6 +91,7 @@ import type { ITeamStore } from '../db/teamStore';
 import { withTurnTags, type TurnMetadata } from '../db/turnMetadata';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import { createTlsFetch, normalizeTlsUrl } from '../http/tls';
+import { kneelOutputCapability } from '../kneel/outputCapability';
 import { currentLogContext, runWithLogContext, updateLogContext } from '../logger';
 import { TRUEFORGE_SESSION_HEADER, X_TFG_TRUEFORGE_MCP } from '../mcp/server/trueforge/headers';
 import type { TenantMemoryDeps } from '../memory/providers';
@@ -585,6 +586,7 @@ function createTurnResolver(deps: {
     rootCapabilities: () => [
       ...capabilitiesStore.list(),
       ...(memoryCapability === undefined ? [] : [memoryCapability]),
+      ...(channelAdapter === undefined ? [kneelOutputCapability] : []),
     ],
   });
 }

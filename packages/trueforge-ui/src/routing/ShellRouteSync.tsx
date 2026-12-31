@@ -281,13 +281,27 @@ export function ShellRouteSync({
   const applyPlace = useCallback(
     (target: RoutePlace) => {
       switch (target.type) {
-        case 'settings':
+        case 'settings': {
           // Environments owns `/environments`. Restoring `/settings` must leave that
           // section or derivePlace remaps immediately back to `/environments`.
           // Appearance is always mounted (no capability gate), so it stays valid when
           // Models is hidden — unlike falling back to sections[0], which can be Environments.
-          shell.setSettingsOpen(true, shell.settingsSection === 'environments' ? 'appearance' : undefined);
+          const requested = new URLSearchParams(window.location.search).get('section');
+          const section =
+            requested === 'models' ||
+            requested === 'connectors' ||
+            requested === 'skills' ||
+            requested === 'sandbox' ||
+            requested === 'web-search' ||
+            requested === 'memory' ||
+            requested === 'appearance'
+              ? requested
+              : shell.settingsSection === 'environments'
+                ? 'appearance'
+                : undefined;
+          shell.setSettingsOpen(true, section);
           return;
+        }
         case 'library':
           shell.setLibraryOpen(true);
           return;

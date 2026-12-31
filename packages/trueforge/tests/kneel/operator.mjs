@@ -3,15 +3,15 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fixtureToolSet } from '../../../trueforge-core/tests/core/mcp/keel/fixture-toolset.mjs';
-import { createFixture } from '../../../trueforge-core/tests/core/mcp/keel/fixture.mjs';
-import { Actions } from '../../src/keel/actions.ts';
-import { protectedCall, reviewApp } from '../../src/keel/consent.ts';
+import { fixtureToolSet } from '../../../trueforge-core/tests/core/mcp/kneel/fixture-toolset.mjs';
+import { createFixture } from '../../../trueforge-core/tests/core/mcp/kneel/fixture.mjs';
+import { Actions } from '../../src/kneel/actions.ts';
+import { protectedCall, reviewApp } from '../../src/kneel/consent.ts';
 
 export async function operator() {
   const fixture = createFixture();
-  const dir = mkdtempSync(join(tmpdir(), 'keel-review-'));
-  const file = join(dir, 'keel.sqlite');
+  const dir = mkdtempSync(join(tmpdir(), 'kneel-review-'));
+  const file = join(dir, 'kneel.sqlite');
   let offset = 0;
   const clock = () => Date.now() + offset;
   const db = new Actions(file, clock);
@@ -44,7 +44,7 @@ export async function operator() {
   const execute = args =>
     tools.callTool({ name: 'create_draft', arguments: args }, { approvalDecision: { status: 'allow' } });
   const app = reviewApp(db, context, id, send, execute);
-  const path = 'http://127.0.0.1/api/v1/keel-actions/' + id;
+  const path = 'http://127.0.0.1/api/v1/kneel-actions/' + id;
   const current = () => db.get(context, id);
   const counts = () => fixture.counts(id);
   return {

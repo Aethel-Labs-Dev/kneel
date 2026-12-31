@@ -3,6 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { createdByLabel, hasCreatedBySubject } from '@/utils/createdBySubject.js';
 
 describe('createdBySubject helpers', () => {
+  it('labels the legacy standalone account without replacing a custom name', () => {
+    const subject = { subjectId: 'trueforge-default', subjectType: 'user', subjectDisplayName: 'trueforge-default' };
+    expect(createdByLabel(subject)).toBe('Local user');
+    expect(createdByLabel({ ...subject, subjectDisplayName: 'Jamie' })).toBe('Jamie');
+  });
+
   it('prefers display name and falls back to id', () => {
     expect(
       createdByLabel({

@@ -44,6 +44,7 @@ import { SESSION_LIST_FIRST_PAGE_LIMIT, sessionListPollIntervalMs } from '../lib
 import { Button } from '../primitives/Button.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../primitives/Dialog.js';
 import { Skeleton } from '../primitives/Skeleton.js';
+import { ActionInspector } from './ActionInspector.js';
 import type { AgentSessionsProps } from './types.js';
 
 const LOAD_MORE_ROOT_MARGIN = '96px';
@@ -162,13 +163,17 @@ export function AgentSessions({
         sessionId: selectedSessionId ?? '',
         version: detailSession?.updatedAt ?? '',
       }),
-      queryFn: async () => {
+      queryFn: async ({ signal }) => {
         const itemsNewestFirst = await drainListPages({
-          fetchPage: pageToken =>
-            sessionsServer.listSessionEvents({
+          fetchPage: async pageToken => {
+            signal.throwIfAborted();
+            const page = await sessionsServer.listSessionEvents({
               sessionId: selectedSessionId ?? '',
               ...(pageToken == null ? {} : { pageToken }),
-            }),
+            });
+            signal.throwIfAborted();
+            return page;
+          },
         });
         return [...itemsNewestFirst].reverse();
       },
@@ -407,7 +412,7 @@ export function AgentSessions({
   };
 
   const resumeProps =
-    resumeHref != null ? { resumeHref, resumeLabel } : shell != null ? { onResume: handleResume, resumeLabel } : {};
+    shell != null ? { onResume: handleResume, resumeLabel } : resumeHref != null ? { resumeHref, resumeLabel } : {};
 
   useEffect(() => {
     setArtifactsDrawerOpen(false);
@@ -430,11 +435,21 @@ export function AgentSessions({
         <div className="flex flex-1 items-center justify-center px-6 text-sm text-text-secondary">
           Select a session to view details
         </div>
-      ) : detailFailed ? (
+      ) : detailFailed && detailSession == null ? (
         <EmptyScreen title="Unable to load session" description={detailErrorMessage} className="bg-card-bg" />
       ) : (
         <>
           <AgentSessionDetailHeader
+            inspector={
+              <ActionInspector
+                key={serverScope}
+                sessionId={selectedSessionId}
+                events={detailEvents}
+                failed={eventsQuery.isError || detailQuery.isError}
+                refreshing={isDetailReloading}
+                onRefresh={handleReloadSessionDetail}
+              />
+            }
             title={selectedTitle}
             sessionId={selectedSessionId}
             metadata={detailSession?.metadata ?? selectedEntry?.metadata}
@@ -448,7 +463,9 @@ export function AgentSessions({
             isReloading={isDetailReloading}
             {...resumeProps}
           />
-          {detailEvents === undefined ? (
+          {detailFailed ? (
+            <EmptyScreen title="Unable to load session" description={detailErrorMessage} className="bg-card-bg" />
+          ) : detailEvents === undefined ? (
             <div className="flex flex-1 flex-col p-4" role="status" aria-label="Loading session details">
               <Skeleton className="min-h-64 flex-1 rounded-lg" />
             </div>

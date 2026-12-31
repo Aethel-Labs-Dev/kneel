@@ -24,7 +24,7 @@ export const useTrueForgeApprovals = () => {
       respond:
         extras?.respondToToolApproval ??
         (() => {
-          throw new Error('TrueForge runtime is not ready yet');
+          throw new Error('Kneel runtime is not ready yet');
         }),
     }),
     [extras],
@@ -41,7 +41,7 @@ export const useTrueForgeToolResponses = () => {
       respond:
         extras?.respondToToolResponse ??
         (() => {
-          throw new Error('TrueForge runtime is not ready yet');
+          throw new Error('Kneel runtime is not ready yet');
         }),
     }),
     [extras],
@@ -55,7 +55,7 @@ export const useTrueForgeMcpAuth = () => {
   return useMemo(
     () => ({
       pending: extras?.pendingMcpAuth ?? null,
-      continue: extras?.continueMcpAuth ?? (() => Promise.reject(new Error('TrueForge runtime is not ready yet'))),
+      continue: extras?.continueMcpAuth ?? (() => Promise.reject(new Error('Kneel runtime is not ready yet'))),
     }),
     [extras],
   );
@@ -130,8 +130,7 @@ export const useTrueForgeHistoryPagination = () => {
     () => ({
       hasOlderHistory: extras?.hasOlderHistory ?? false,
       isLoadingOlderHistory: extras?.isLoadingOlderHistory ?? false,
-      loadOlderHistory:
-        extras?.loadOlderHistory ?? (() => Promise.reject(new Error('TrueForge runtime is not ready yet'))),
+      loadOlderHistory: extras?.loadOlderHistory ?? (() => Promise.reject(new Error('Kneel runtime is not ready yet'))),
     }),
     [extras],
   );

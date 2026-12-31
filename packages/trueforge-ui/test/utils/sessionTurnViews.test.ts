@@ -41,7 +41,7 @@ describe('turn model name', () => {
     },
   };
 
-  it('Keel F10: replaying a failed turn does not duplicate its rows', () => {
+  it('Kneel F10: replaying a failed turn does not duplicate its rows', () => {
     const message = modelMessage({ id: 'm1', threadId: 'main', second: 1 });
     const done: SessionEventItem = {
       turnId: 't1',

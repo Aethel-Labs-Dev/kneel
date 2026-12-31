@@ -7,6 +7,7 @@ const PROVIDER_KEY_URLS = new Map<string, string>([
   ['moonshot', 'https://platform.moonshot.ai/console/api-keys'],
   ['alibaba', 'https://bailian.console.alibabacloud.com/?apiKey=1'],
   ['together', 'https://api.together.ai/settings/api-keys'],
+  ['xai', 'https://console.x.ai/'],
 ]);
 
 /** Page where a user creates an API key for a well-known provider; undefined for others. */
@@ -16,5 +17,8 @@ export function providerKeyUrl(providerType: string): string | undefined {
 
 /** Catalog names are lowercase ids (`google-gemini`); onboarding shows them capitalized. */
 export function formatProviderName(name: string): string {
+  if (name === 'xai') {
+    return 'xAI';
+  }
   return name.charAt(0).toUpperCase() + name.slice(1);
 }

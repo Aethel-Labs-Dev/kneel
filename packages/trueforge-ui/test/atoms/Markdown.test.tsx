@@ -5,8 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExternalUrlConfirmProvider, MarkdownExternalLink } from '@/atoms/externalUrlConfirm.js';
 import { EXTERNAL_URL_TRUST_STORAGE_KEY } from '@/atoms/externalUrlTrust.js';
-import { LARGE_STREAMING_FENCE_CHARS, Markdown, getActiveStreamingFenceCode } from '@/atoms/Markdown.js';
+import {
+  LARGE_STREAMING_FENCE_CHARS,
+  Markdown,
+  getActiveStreamingFenceCode,
+  preserveSingleLineBreaks,
+} from '@/atoms/Markdown.js';
 import type { SyntaxHighlighterProps } from '@/atoms/SyntaxHighlighter.js';
+import {
+  FilePreviewTurnScope,
+  StandaloneFilePreviewProvider,
+  useFilePreview,
+} from '@/filePreview/FilePreviewContext.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 
 // @openuidev mocks are in testSetup.ts; they make OpenUiFenceBlock render
@@ -57,7 +67,85 @@ describe('getActiveStreamingFenceCode', () => {
   });
 });
 
+describe('preserveSingleLineBreaks', () => {
+  it('keeps single line breaks and leaves paragraphs and fences intact', () => {
+    expect(preserveSingleLineBreaks('Summary: one\nSeverity: High\nNext check: logs')).toBe(
+      'Summary: one  \nSeverity: High  \nNext check: logs',
+    );
+    expect(preserveSingleLineBreaks('First paragraph.\n\nSecond paragraph.')).toBe(
+      'First paragraph.\n\nSecond paragraph.',
+    );
+    expect(preserveSingleLineBreaks('Intro\n```js\nconst x = 1;\nconst y = 2;\n```\nOutro')).toBe(
+      'Intro  \n```js\nconst x = 1;\nconst y = 2;\n```\nOutro',
+    );
+    expect(preserveSingleLineBreaks('```mermaid\ngraph TD\n  A-->B')).toBe('```mermaid\ngraph TD\n  A-->B');
+  });
+});
+
 describe('Markdown', () => {
+  it('renders assistant single line breaks as separate lines', () => {
+    render(<Markdown content={'Summary: one\nSeverity: High\nNext check: logs'} />);
+    const body = screen.getByText(/Summary: one/);
+    expect(body.closest('.markdown-body')?.querySelectorAll('br').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('opens a saved project from a completed assistant response', async () => {
+    const project = {
+      kind: 'project',
+      name: 'Counter',
+      entry_point: 'index.html',
+      files: [{ path: 'index.html', content: '<h1>Counter</h1>' }],
+    };
+    const fence = `\`\`\`kneel_output\n${JSON.stringify(project)}\n\`\`\``;
+    function SelectedProject() {
+      const { target } = useFilePreview();
+      return <output>{target?.projectPreview != null ? target.folder?.entryPoint : ''}</output>;
+    }
+    const markdown = (isStreaming: boolean) => (
+      <StandaloneFilePreviewProvider>
+        <FilePreviewTurnScope turnId="turn-1">
+          <Markdown content={fence} assistantOutput isStreaming={isStreaming} />
+          <SelectedProject />
+        </FilePreviewTurnScope>
+      </StandaloneFilePreviewProvider>
+    );
+    const { rerender } = render(markdown(true));
+    expect(screen.queryByRole('button', { name: 'Open live preview' })).not.toBeInTheDocument();
+    rerender(markdown(false));
+    expect(screen.getByText(/Browser project/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open live preview' }));
+    expect(screen.getByRole('status')).toHaveTextContent('index.html');
+  });
+
+  it('opens a completed response HTML document as a static file preview', async () => {
+    const html = '<!doctype html><html><body><h1>Report</h1></body></html>';
+    function SelectedFile() {
+      const { target } = useFilePreview();
+      return <output>{target?.staticHtml ? `${target.turnId}/${target.name}` : ''}</output>;
+    }
+    const markdown = (isStreaming: boolean) => (
+      <StandaloneFilePreviewProvider>
+        <FilePreviewTurnScope turnId="turn-1">
+          <Markdown content={'```html\n' + html + '\n```'} assistantOutput isStreaming={isStreaming} />
+          <SelectedFile />
+        </FilePreviewTurnScope>
+      </StandaloneFilePreviewProvider>
+    );
+    const { rerender } = render(markdown(true));
+    expect(screen.queryByRole('button', { name: 'Preview HTML' })).not.toBeInTheDocument();
+    rerender(markdown(false));
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview HTML' }));
+    expect(screen.getByRole('status')).toHaveTextContent('turn-1/index.html');
+  });
+
+  it('renders a completed OpenUI response whose opening fence follows prose on the same line', async () => {
+    const content = 'Here is the dashboard.```openui\nroot = Stack([])\n```';
+    const { rerender } = render(<Markdown content={content} assistantOutput isStreaming />);
+    expect(screen.queryByTestId('aui-openui-renderer')).not.toBeInTheDocument();
+    rerender(<Markdown content={content} assistantOutput />);
+    expect(await screen.findByTestId('aui-openui-renderer')).toBeInTheDocument();
+    expect(screen.getByText('Here is the dashboard.')).toBeInTheDocument();
+  });
   it('renders basic markdown formatting', () => {
     render(<Markdown content="**bold** text" />);
     const strong = screen.getByText('bold');

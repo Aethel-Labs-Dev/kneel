@@ -5,6 +5,26 @@ import { describe, expect, it, vi } from 'vitest';
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
 
 describe('FilePreviewPanel', () => {
+  it('disables scripts, forms, remote resources and external navigation for response HTML', () => {
+    render(
+      <FilePreviewPanel
+        name="index.html"
+        placement="side"
+        staticHtml
+        view={{
+          status: 'html',
+          text: '<meta http-equiv="refresh" content="0;url=https://example.com"><h1>Hello</h1><script>void 0</script><a href="https://example.com">External</a>',
+        }}
+        onClose={vi.fn()}
+      />,
+    );
+    const frame = screen.getByTitle('index.html');
+    expect(frame).toHaveAttribute('sandbox', '');
+    const document = frame.getAttribute('srcdoc');
+    expect(document).toContain("default-src 'none'");
+    expect(document).toContain('<h1>Hello</h1>');
+    expect(document).not.toMatch(/http-equiv="refresh"|<script|https:\/\/example\.com/);
+  });
   it('renders html in a sandboxed frame and closes from the header', () => {
     const onClose = vi.fn();
     render(
@@ -252,6 +272,49 @@ describe('FilePreviewPanel', () => {
     expect(screen.queryByText('Select a file to preview')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download Site/index.html' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reload preview' })).toBeInTheDocument();
+  });
+
+  it('keeps the live project iframe mounted while a file is open', () => {
+    const projectView = { status: 'project' as const, document: '<button>20%</button>', revision: 0 };
+    const { rerender } = render(
+      <FilePreviewPanel
+        name="Tip Calculator"
+        placement="side"
+        view={projectView}
+        projectView={projectView}
+        onClose={vi.fn()}
+        folder={{ browser: <div>file tree</div>, fileOpen: true, project: true }}
+      />,
+    );
+    const preview = screen.getByTitle('Live preview of project');
+    expect(preview).toHaveAttribute('srcdoc', '<button>20%</button>');
+
+    rerender(
+      <FilePreviewPanel
+        name="Tip Calculator/app.js"
+        placement="side"
+        view={{ status: 'text', text: 'export const tip = 0.2;' }}
+        projectView={projectView}
+        onClose={vi.fn()}
+        folder={{ browser: <div>file tree</div>, fileOpen: true, project: true }}
+        onShowProject={vi.fn()}
+      />,
+    );
+    expect(screen.getByTitle('Live preview of project')).toBe(preview);
+    expect(preview).not.toBeVisible();
+
+    rerender(
+      <FilePreviewPanel
+        name="Tip Calculator"
+        placement="side"
+        view={projectView}
+        projectView={projectView}
+        onClose={vi.fn()}
+        folder={{ browser: <div>file tree</div>, fileOpen: true, project: true }}
+      />,
+    );
+    expect(screen.getByTitle('Live preview of project')).toBe(preview);
+    expect(preview).toBeVisible();
   });
 
   it('hides the file list when maximized on an open file, but not before one is picked', () => {

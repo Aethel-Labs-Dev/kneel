@@ -23,7 +23,7 @@ const AutoModelRoutingBanner = ({
   // Without a default decision model the server refuses to turn Auto on, so the switch waits for one.
   const missingDecisionModel =
     decisionModelServer !== null && decisionModelsQuery.data?.some(model => model.isDefault) === false;
-  const blockedReason = missingDecisionModel ? 'Set up a decision model below to turn on Auto.' : turnOnBlockedReason;
+  const blockedReason = missingDecisionModel ? 'Auto needs a separate decision model below.' : turnOnBlockedReason;
   // A switch that is already on stays usable so it can be turned off.
   const switchLocked = blockedReason !== undefined && !auto.switchedOn;
 
@@ -59,6 +59,12 @@ const AutoModelRoutingBanner = ({
             {auto.saving ? <Spinner size={16} className="text-text-secondary" /> : null}
           </div>
         </div>
+      ) : null}
+      {missingDecisionModel ? (
+        <p className="text-sm text-text-secondary">
+          Auto needs a separate decision model with its own API key. Connected Gemini, xAI, Grok, or OpenRouter chat
+          providers are not reused. Add an OpenAI or custom Decisions API model below.
+        </p>
       ) : null}
     </div>
   );

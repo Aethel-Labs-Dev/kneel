@@ -58,9 +58,7 @@ const PLACEHOLDER_MAX_OUTPUT_TOKENS = '4096';
 const createEmptyModelRow = (): ModelRow => ({
   id: '',
   name: '',
-  // Expanded by default: Context length and Max output tokens are required, so they
-  // shouldn't be hidden behind a collapsed section.
-  advancedExpanded: true,
+  advancedExpanded: false,
   contextLength: '',
   maxOutputTokens: '',
 });
@@ -69,7 +67,7 @@ const createModelRows = (initialValues?: CustomProviderInitialValues): ModelRow[
   initialValues?.models.map(model => ({
     id: model.id,
     name: model.name,
-    advancedExpanded: true,
+    advancedExpanded: false,
     reasoningEfforts: model.properties?.reasoningEfforts,
     contextLength: model.properties?.contextLength?.toString() ?? '',
     maxOutputTokens: model.properties?.maxOutputTokens?.toString() ?? '',
@@ -188,14 +186,12 @@ const CustomModelProviderForm = ({
   const modelIdError = (model: ModelRow): string | null => (model.id.trim() ? null : 'Model ID is required.');
   const modelNameError = (model: ModelRow): string | null => (model.name.trim() ? null : 'Model name is required.');
 
-  // Both limits are required: the harness budgets a run as input + reserved output ≤ context window.
   const modelContextError = (model: ModelRow): string | null =>
-    parsePositiveInt(model.contextLength) == null ? "Set the model's context window." : null;
+    model.contextLength.trim() && parsePositiveInt(model.contextLength) == null ? 'Enter a positive number.' : null;
   const modelMaxOutputError = (model: ModelRow): string | null =>
-    parsePositiveInt(model.maxOutputTokens) == null ? 'Set the max output tokens.' : null;
+    model.maxOutputTokens.trim() && parsePositiveInt(model.maxOutputTokens) == null ? 'Enter a positive number.' : null;
 
-  // The Add-provider button gates on the always-visible fields. The collapsed per-model
-  // limits are enforced on submit — auto-expanding and focusing the first offender.
+  // Invalid optional limits are surfaced on submit.
   const visibleValid =
     !nameError && !baseUrlError && models.every(model => !modelIdError(model) && !modelNameError(model));
 
@@ -206,8 +202,7 @@ const CustomModelProviderForm = ({
     markAllTouched();
     if (!visibleValid || busy) return;
 
-    // A required per-model limit is missing: reveal it rather than silently blocking.
-    // Expand that model's Advanced section, then scroll to and focus the first empty field.
+    // Reveal an invalid limit so it can be corrected.
     const incompleteIndex = models.findIndex(model => modelContextError(model) || modelMaxOutputError(model));
     if (incompleteIndex !== -1) {
       updateModel(incompleteIndex, { advancedExpanded: true });
@@ -446,7 +441,6 @@ const CustomModelProviderForm = ({
                               className="mb-1.5 block text-xs font-medium text-text-secondary"
                             >
                               Context length
-                              <RequiredMark />
                             </label>
                             <input
                               id={`custom-provider-model-${index}-context-length`}
@@ -473,7 +467,6 @@ const CustomModelProviderForm = ({
                               className="mb-1.5 block text-xs font-medium text-text-secondary"
                             >
                               Max output tokens
-                              <RequiredMark />
                             </label>
                             <input
                               id={`custom-provider-model-${index}-max-output-tokens`}

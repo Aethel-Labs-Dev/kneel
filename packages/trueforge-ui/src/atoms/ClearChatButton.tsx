@@ -24,7 +24,7 @@ export function ClearChatButton() {
     <PermissionGuard allowed={canManageSession}>
       <button
         type="button"
-        title="New Chat"
+        title="New Session"
         className={auiButtonClass({ variant: 'ghost', size: 'large' })}
         onClick={() => {
           if (!canManageSession) return;
@@ -32,7 +32,7 @@ export function ClearChatButton() {
         }}
       >
         <Icon name="square-pen" size="0.875rem" />
-        New Chat
+        New Session
       </button>
     </PermissionGuard>
   );

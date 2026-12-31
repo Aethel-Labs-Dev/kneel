@@ -124,11 +124,11 @@ describe('TrueForgeUI', () => {
     await waitFor(() => {
       switch (layout) {
         case 'sidebar':
-          expect(screen.getByRole('button', { name: 'Start new chat' })).toBeInTheDocument();
+          expect(screen.getByRole('button', { name: 'Start new session' })).toBeInTheDocument();
           expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument();
           break;
         case 'drawer':
-          expect(screen.getByRole('button', { name: 'New Chat' })).toBeInTheDocument();
+          expect(screen.getByRole('button', { name: 'New Session' })).toBeInTheDocument();
           // SingleAgent has no composer — New Agent is composer-only.
           expect(screen.queryByRole('button', { name: 'New Agent' })).not.toBeInTheDocument();
           break;
@@ -201,7 +201,7 @@ describe('TrueForgeUI', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open chat' }));
     expect(screen.getByRole('dialog', { name: 'Chat' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'New Chat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New Session' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Chat' })).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: 'New Agent' }));
@@ -272,7 +272,7 @@ describe('TrueForgeUI', () => {
       expect(getMcp).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start new chat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start new session' }));
 
     await waitFor(() => {
       expect(getCapabilities).toHaveBeenCalledTimes(2);
@@ -362,7 +362,7 @@ describe('TrueForgeUI', () => {
 });
 
 describe('StackChatPanel', () => {
-  it('shows New Chat and New Agent actions on the thread header', () => {
+  it('shows New Session and New Agent actions on the thread header', () => {
     render(
       <SlotsProvider>
         <ShellModeProvider>
@@ -375,7 +375,7 @@ describe('StackChatPanel', () => {
       </SlotsProvider>,
     );
 
-    expect(screen.getByRole('button', { name: 'New Chat' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New Session' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New Agent' })).toBeInTheDocument();
   });
 
@@ -488,7 +488,7 @@ describe('SidebarLayout', () => {
     expect(within(drawer).queryByRole('button', { name: 'Sessions' })).not.toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: 'Schedules' })).not.toBeInTheDocument();
     expect(within(drawer).getByRole('button', { name: /^Agents/ })).toBeInTheDocument();
-    expect(within(drawer).getByText('Chat History')).toBeInTheDocument();
+    expect(within(drawer).getByText('Recent')).toBeInTheDocument();
     expect(within(drawer).getByRole('link', { name: 'Documentation' })).toBeInTheDocument();
     expect(within(drawer).getByRole('button', { name: /Switch to (light|dark) theme/ })).toBeInTheDocument();
     expect(await within(drawer).findByRole('button', { name: 'Settings' })).toBeInTheDocument();
@@ -497,7 +497,7 @@ describe('SidebarLayout', () => {
     expect(screen.queryByRole('dialog', { name: 'Navigation' })).not.toBeInTheDocument();
   });
 
-  it('closes the mobile drawer on Escape, backdrop click, and New Chat', () => {
+  it('closes the mobile drawer on Escape, backdrop click, and New Session', () => {
     render(
       <SlotsProvider>
         <ServerProvider server={mockServer(stubCatalog)}>
@@ -652,7 +652,7 @@ describe('SidebarLayout', () => {
     expect(screen.queryByText('Acme')).not.toBeInTheDocument();
   });
 
-  it('shows a labeled sidebar with New Chat and a collapse control', () => {
+  it('shows a labeled sidebar with New Session and a collapse control', () => {
     const { container } = render(
       <SlotsProvider theme={{ brand: { mode: 'icon-title', name: 'Acme', icon: '/acme.svg' } }}>
         <RuntimeHarness messages={[]}>
@@ -665,9 +665,9 @@ describe('SidebarLayout', () => {
 
     expect(container.querySelector('aside img')).toHaveAttribute('src', '/acme.svg');
     expect(screen.getByText('Acme')).toBeInTheDocument();
-    const newChat = screen.getByRole('button', { name: 'Start new chat' });
+    const newChat = screen.getByRole('button', { name: 'Start new session' });
     expect(newChat).toBeInTheDocument();
-    expect(newChat).toHaveTextContent('New Chat');
+    expect(newChat).toHaveTextContent('New Session');
     // Docs live under Schedules / mobile drawer — desktop rail footer omits them.
     expect(screen.queryByRole('link', { name: 'Documentation' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument();
@@ -703,13 +703,13 @@ describe('SidebarLayout', () => {
     const recentChats = screen.getByRole('complementary', { name: 'Recent chats' });
     // Chat history lives in the app rail under Settings, with its filter heading.
     expect(recentChats.closest('[data-slot="aui_app-rail"]')).not.toBeNull();
-    expect(within(recentChats).getByRole('heading', { name: 'Chat History' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'New Chat' })).toBeInTheDocument();
+    expect(within(recentChats).getByRole('heading', { name: 'Recent' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New Session' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Start new agent' }));
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start new chat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start new session' }));
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open named chat' }));
@@ -723,7 +723,7 @@ describe('SidebarLayout', () => {
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
   });
 
-  it('highlights New Chat, New Agent, and Settings when selected', async () => {
+  it('highlights New Session, New Agent, and Settings when selected', async () => {
     function NamedAgentButtons() {
       const shell = useShellMode();
       return (
@@ -761,7 +761,7 @@ describe('SidebarLayout', () => {
       </SlotsProvider>,
     );
 
-    const newChat = screen.getByRole('button', { name: 'Start new chat' });
+    const newChat = screen.getByRole('button', { name: 'Start new session' });
     const newAgent = screen.getByRole('button', { name: 'Start new agent' });
     expect(newChat).toHaveAttribute('aria-current', 'page');
     expect(newAgent).not.toHaveAttribute('aria-current');
@@ -783,7 +783,7 @@ describe('SidebarLayout', () => {
 
     fireEvent.click(newAgent);
     const selectedNewAgent = await screen.findByRole('button', { name: 'Start new agent' });
-    const deselectedNewChat = screen.getByRole('button', { name: 'Start new chat' });
+    const deselectedNewChat = screen.getByRole('button', { name: 'Start new session' });
     expect(selectedNewAgent).toHaveAttribute('aria-current', 'page');
     expect(deselectedNewChat).not.toHaveAttribute('aria-current');
     const config = await screen.findByRole('dialog', { name: 'Agent Config' });
@@ -902,7 +902,7 @@ describe('SidebarLayout', () => {
 });
 
 describe('DrawerLayout a11y', () => {
-  it('exposes New Chat and New Agent actions', () => {
+  it('exposes New Session and New Agent actions', () => {
     render(
       <SlotsProvider>
         <ShellModeProvider>
@@ -915,7 +915,7 @@ describe('DrawerLayout a11y', () => {
       </SlotsProvider>,
     );
 
-    expect(screen.getByRole('button', { name: 'New Chat' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New Session' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New Agent' })).toBeInTheDocument();
   });
 
@@ -1065,7 +1065,7 @@ describe('layout slot overrides', () => {
     expect(screen.getByRole('button', { name: 'custom clear' })).toBeInTheDocument();
   });
 
-  it.each(hosts)('%s places Share, New Chat, and Save Agent in order', (_name, Layout) => {
+  it.each(hosts)('%s places Share, New Session, and Save Agent in order', (_name, Layout) => {
     render(
       <SlotsProvider
         overrides={{
