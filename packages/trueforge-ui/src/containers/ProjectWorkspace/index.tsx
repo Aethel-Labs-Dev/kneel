@@ -17,6 +17,10 @@ import { ProjectTerminal } from './ProjectTerminal.js';
 import { useProjectTask } from './useProjectTask.js';
 
 const ProjectContext = createContext<{ label: string; show: () => void } | null>(null);
+
+export function useOptionalProjectWorkspace() {
+  return useContext(ProjectContext);
+}
 const sections = ['Projects', 'Files', 'Git', 'Terminal', 'Memory'] as const;
 type Section = (typeof sections)[number];
 

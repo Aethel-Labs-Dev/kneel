@@ -646,6 +646,8 @@ export type { DraftCompositeSelectorProps } from './atoms/draft/DraftCompositeSe
 export { DraftModelSelector } from './atoms/draft/DraftModelSelector.js';
 export type { DraftModelSelectorProps } from './atoms/draft/DraftModelSelector.js';
 export { resolveReasoningEffort } from './atoms/draft/reasoningEffort.js';
+export { CommandPalette, fuzzyMatchCommand } from './atoms/primitives/CommandPalette.js';
+export type { CommandPaletteItem, CommandPaletteProps } from './atoms/primitives/CommandPalette.js';
 export { SaveAgentButton } from './atoms/SaveAgentButton.js';
 export type { SaveAgentButtonProps } from './atoms/SaveAgentButton.js';
 export { SaveAgentForm } from './atoms/SaveAgentForm.js';

@@ -1,5 +1,6 @@
 'use client';
 
+import { Command, Search } from 'lucide-react';
 import {
   lazy,
   Suspense,
@@ -36,6 +37,7 @@ import { Spinner } from '../atoms/primitives/Spinner.js';
 import { RailTooltip } from '../atoms/primitives/Tooltip.js';
 import { ShellActions } from '../atoms/ShellActions.js';
 import { AgentConfigDrawerContainer } from '../containers/AgentConfigDrawerContainer.js';
+import { CommandPaletteProvider, useOptionalCommandPalette } from '../containers/CommandPaletteContainer.js';
 import { ProjectButton, ProjectWorkspace } from '../containers/ProjectWorkspace/index.js';
 import { useSessionArtifactsVisible } from '../containers/SessionArtifactsContainer.js';
 import { Thread } from '../containers/Thread.js';
@@ -197,6 +199,46 @@ function CollapsedChatHistoryButton({
   );
 }
 
+function CommandPaletteNavButton({
+  compact = false,
+  className,
+  onTrigger,
+}: {
+  compact?: boolean;
+  className: string;
+  onTrigger?: (() => void) | undefined;
+}): ReactNode {
+  const palette = useOptionalCommandPalette();
+  if (!palette) return null;
+  const button = (
+    <button
+      type="button"
+      aria-label="Open command palette"
+      aria-haspopup="dialog"
+      aria-expanded={palette.open}
+      className={auiButtonClass({ variant: 'ghost', className })}
+      onClick={() => {
+        onTrigger?.();
+        palette.openPalette();
+      }}
+    >
+      <Search className="size-4 shrink-0" aria-hidden="true" />
+      {compact ? null : (
+        <>
+          <span className="min-w-0 flex-1 truncate text-left">Quick jump</span>
+          <span
+            aria-hidden="true"
+            className="inline-flex items-center gap-0.5 rounded border border-border px-1 py-0.5 text-[10px] leading-none text-text-secondary"
+          >
+            <Command className="size-2.5" />K
+          </span>
+        </>
+      )}
+    </button>
+  );
+  return compact ? <RailTooltip content="Command palette (⌘K)">{button}</RailTooltip> : button;
+}
+
 function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
   const aui = useAui();
   const shell = useOptionalShellMode();
@@ -299,6 +341,7 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
       className={cn('flex shrink-0 flex-col gap-1', compact ? 'items-center' : 'items-stretch')}
       aria-label="Sidebar"
     >
+      <CommandPaletteNavButton compact={compact} className={navButtonClass} />
       <ProjectButton compact={compact} className={navButtonClass} />
       {showNewActions ? (
         compact ? (
@@ -495,7 +538,8 @@ function MobileNavDrawer({ drawerRef, onClose }: { drawerRef: Ref<HTMLElement>; 
           <Icon name="xmark" />
         </button>
       </div>
-      <div className="px-3 pt-2 empty:hidden">
+      <div className="space-y-1 px-3 pt-2 empty:hidden">
+        <CommandPaletteNavButton className={sidebarNavButtonClassName} onTrigger={onClose} />
         <ProjectButton className={sidebarNavButtonClassName} />
       </div>
       <div className="min-h-0 flex-1">
@@ -798,7 +842,9 @@ export function SidebarLayout({ className }: { className?: string }) {
   return (
     <FilePreviewProvider>
       <ProjectWorkspace>
-        <SidebarLayoutBody className={className} />
+        <CommandPaletteProvider>
+          <SidebarLayoutBody className={className} />
+        </CommandPaletteProvider>
       </ProjectWorkspace>
     </FilePreviewProvider>
   );
