@@ -14,6 +14,7 @@ import { PASTE_ATTACHMENT_MIN_CHARS, PASTED_TEXT_FILENAME_PREFIX } from '../cons
 import { useComposerBusyState } from '../hooks/useComposerBusyState.js';
 import { useComposerPauseView } from '../hooks/useComposerPauseView.js';
 import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
+import { ProjectEngineering } from '../kneelEngineering/ProjectEngineering.js';
 import { useServerCapabilities } from '../server/ServerContext.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { SlotsProvider, useSlot, useSlotIsDefault } from '../theme/SlotsProvider.js';
@@ -173,6 +174,9 @@ function ComposerBody({
           event.target.value = '';
         }}
       />
+      {!connectedToBanner && canManageSession ? (
+        <ProjectEngineering canStart={canSubmit && !hasAttachments} busy={isBusy} />
+      ) : null}
       <ComposerPrimitive.AttachmentDropzone
         disabled={disabled}
         data-slot="aui_composer-attachment-dropzone"

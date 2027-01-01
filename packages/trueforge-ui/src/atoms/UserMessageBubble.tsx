@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 
+import { projectTranscript } from '../kneelEngineering/workflow.js';
 import { cn } from './lib/cn.js';
 
 export type UserMessageBubbleProps = {
@@ -12,6 +13,7 @@ export type UserMessageBubbleProps = {
 };
 
 export function UserMessageBubble({ text, attachments, editAction, className }: UserMessageBubbleProps) {
+  const project = projectTranscript(text);
   return (
     <div
       data-slot="aui_user-message-root"
@@ -24,7 +26,17 @@ export function UserMessageBubble({ text, attachments, editAction, className }: 
           style={{ borderRadius: 'var(--composer-radius, 1.5rem)' }}
           className="max-w-[min(80%,100%)] min-w-0 bg-user-message-bg px-3 py-2 text-sm text-user-message-text whitespace-pre-wrap break-words sm:px-4 sm:py-2.5"
         >
-          {text}
+          {project ? (
+            <>
+              {project.task}
+              <details className="mt-2 text-xs">
+                <summary className="cursor-pointer">Project instructions and shared context</summary>
+                <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all">{project.details}</pre>
+              </details>
+            </>
+          ) : (
+            text
+          )}
         </div>
       ) : null}
       {editAction && (
