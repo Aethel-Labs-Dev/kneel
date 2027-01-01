@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveDesktopPaths } from './runtimePaths.mjs';
 import { shouldReuseMainWindow } from './windowPolicy.mjs';
 
@@ -24,20 +24,23 @@ test('local desktop startup can use the current frontend source', t => {
 });
 
 test('packaged desktop paths resolve runtime, userData sqlite, and file URL projectIndex', () => {
+  const resourcesPath = path.join('/Applications', 'Kneel.app', 'Contents', 'Resources');
+  const userData = path.join('/Users', 'alice', 'Library', 'Application Support', 'Kneel');
   const resolved = resolveDesktopPaths({
     isPackaged: true,
-    desktopDir: '/Applications/Kneel.app/Contents/Resources/app.asar/desktop',
-    resourcesPath: '/Applications/Kneel.app/Contents/Resources',
-    userData: '/Users/alice/Library/Application Support/Kneel',
+    desktopDir: path.join(resourcesPath, 'app.asar', 'desktop'),
+    resourcesPath,
+    userData,
     env: {},
   });
-  assert.equal(resolved.runtimeDir, '/Applications/Kneel.app/Contents/Resources/runtime');
-  assert.equal(resolved.packagedServerMain, '/Applications/Kneel.app/Contents/Resources/runtime/dist/main.js');
-  assert.equal(resolved.sqlitePath, '/Users/alice/Library/Application Support/Kneel/db.sqlite');
-  assert.equal(resolved.logPath, '/Users/alice/Library/Application Support/Kneel/desktop.log');
+  const expectedRuntime = path.join(resourcesPath, 'runtime');
+  assert.equal(resolved.runtimeDir, expectedRuntime);
+  assert.equal(resolved.packagedServerMain, path.join(expectedRuntime, 'dist', 'main.js'));
+  assert.equal(resolved.sqlitePath, path.join(userData, 'db.sqlite'));
+  assert.equal(resolved.logPath, path.join(userData, 'desktop.log'));
   assert.equal(resolved.usePackagedServer, true);
   assert.equal(
     resolved.projectIndexUrl,
-    'file:///Applications/Kneel.app/Contents/Resources/runtime/dist/kneel/projectIndex.js',
+    pathToFileURL(path.join(expectedRuntime, 'dist', 'kneel', 'projectIndex.js')).href,
   );
 });
