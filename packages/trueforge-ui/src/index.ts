@@ -2,6 +2,7 @@
 
 import './icons/registerAgentIcons.js';
 
+export { getKneelProjects, type KneelProjects } from './containers/ProjectWorkspace/bridge.js';
 export { BrandLogo, resolveBrandChrome, useBrandName } from './theme/brand.js';
 export type { BrandChrome } from './theme/brand.js';
 export { defaultSlots } from './theme/defaultSlots.js';

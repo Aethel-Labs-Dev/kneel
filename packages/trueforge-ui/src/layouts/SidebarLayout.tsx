@@ -36,6 +36,7 @@ import { Spinner } from '../atoms/primitives/Spinner.js';
 import { RailTooltip } from '../atoms/primitives/Tooltip.js';
 import { ShellActions } from '../atoms/ShellActions.js';
 import { AgentConfigDrawerContainer } from '../containers/AgentConfigDrawerContainer.js';
+import { ProjectButton, ProjectWorkspace } from '../containers/ProjectWorkspace/index.js';
 import { useSessionArtifactsVisible } from '../containers/SessionArtifactsContainer.js';
 import { Thread } from '../containers/Thread.js';
 import { ThreadListContainer } from '../containers/ThreadListContainer.js';
@@ -298,6 +299,7 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
       className={cn('flex shrink-0 flex-col gap-1', compact ? 'items-center' : 'items-stretch')}
       aria-label="Sidebar"
     >
+      <ProjectButton compact={compact} className={navButtonClass} />
       {showNewActions ? (
         compact ? (
           <RailTooltip content="New session">{newChatButton}</RailTooltip>
@@ -492,6 +494,9 @@ function MobileNavDrawer({ drawerRef, onClose }: { drawerRef: Ref<HTMLElement>; 
         >
           <Icon name="xmark" />
         </button>
+      </div>
+      <div className="px-3 pt-2 empty:hidden">
+        <ProjectButton className={sidebarNavButtonClassName} />
       </div>
       <div className="min-h-0 flex-1">
         <ThreadListContainer variant="mobile-drawer" onThreadOpen={onClose} />
@@ -792,7 +797,9 @@ function SidebarLayoutBody({ className }: { className?: string }) {
 export function SidebarLayout({ className }: { className?: string }) {
   return (
     <FilePreviewProvider>
-      <SidebarLayoutBody className={className} />
+      <ProjectWorkspace>
+        <SidebarLayoutBody className={className} />
+      </ProjectWorkspace>
     </FilePreviewProvider>
   );
 }

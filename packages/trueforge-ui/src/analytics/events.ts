@@ -2,6 +2,7 @@
  * Public event-name contract for hosts (e.g. PostHog). Keep names stable — renaming is a breaking change.
  */
 export const AnalyticsEvents = {
+  Project: { ACTION: 'kneel.project.action' },
   Message: {
     SENT: 'trueforge.agent.message_sent',
     CANCELLED: 'trueforge.agent.message_cancelled',
