@@ -4,6 +4,8 @@ node_modules/
 /node_modules/
 
 /trueforge-baseline/
+/desktop/runtime/
+/dist-electron/
 /*.log
 /.keel-local/
 .gstack/

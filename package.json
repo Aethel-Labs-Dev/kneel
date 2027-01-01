@@ -1,6 +1,11 @@
 {
   "name": "kneel-workspace",
+  "version": "0.1.0",
+  "description": "Kneel Desktop Agent Harness",
+  "author": "Aethel Labs",
+  "license": "MIT",
   "private": true,
+  "main": "desktop/main.mjs",
   "scripts": {
     "test:projects": "node --test desktop/*.test.mjs benchmark-project/harness.test.mjs",
     "smoke:projects": "electron desktop/projectSmoke.mjs --built-index",
@@ -10,9 +15,75 @@
     "stage": "node integrate.mjs --stage",
     "import": "node integrate.mjs",
     "dev": "pnpm --dir trueforge dev",
-    "desktop": "electron desktop/main.mjs"
+    "desktop": "electron desktop/main.mjs",
+    "build:desktop:runtime": "node desktop/stage-runtime.mjs",
+    "dist:mac": "electron-builder --mac dmg zip --arm64 --publish never",
+    "dist:win": "electron-builder --win nsis portable --x64 --publish never"
   },
   "devDependencies": {
-    "electron": "^39.2.7"
+    "@electron/rebuild": "^3.7.2",
+    "electron": "^39.2.7",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "dev.aethel.kneel",
+    "productName": "Kneel",
+    "asar": true,
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "desktop/**/*",
+      "!desktop/runtime/**",
+      "!desktop/*.test.mjs",
+      "!desktop/projectSmoke.mjs",
+      "!desktop/rebuild-runtime.mjs",
+      "!desktop/stage-runtime.mjs"
+    ],
+    "extraResources": [
+      {
+        "from": "desktop/runtime",
+        "to": "runtime"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "desktop/icon.png",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "icon": "desktop/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }

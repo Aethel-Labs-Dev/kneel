@@ -4,16 +4,24 @@ import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installProjectBridge } from './projectBridge.mjs';
+import { resolveDesktopPaths } from './runtimePaths.mjs';
 import { shouldReuseMainWindow } from './windowPolicy.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TRUEFORGE = path.join(ROOT, 'trueforge');
+const DESKTOP_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PATHS = resolveDesktopPaths({
+  isPackaged: app.isPackaged,
+  desktopDir: DESKTOP_DIR,
+  resourcesPath: process.resourcesPath ?? path.resolve(DESKTOP_DIR, '..'),
+  userData: app.getPath('userData'),
+});
+const ROOT = PATHS.root;
+const TRUEFORGE = PATHS.trueforgeDir;
 const UI_URL = process.env.KNEEL_UI_URL ?? 'http://127.0.0.1:13000';
 const API_URL = process.env.KNEEL_API_URL ?? 'http://127.0.0.1:18790';
-const SQLITE_PATH = process.env.SQLITE_PATH ?? path.join(ROOT, '.keel-local', 'db.sqlite');
-const ICON_PATH = path.join(ROOT, 'desktop', 'icon.png');
+const SQLITE_PATH = PATHS.sqlitePath;
+const ICON_PATH = PATHS.iconPath;
 const started = [];
-const LOG_PATH = path.join(ROOT, '.keel-local', 'desktop.log');
+const LOG_PATH = PATHS.logPath;
 
 function log(message) {
   mkdirSync(path.dirname(LOG_PATH), { recursive: true });
@@ -73,32 +81,58 @@ async function serverServesUi() {
   }
 }
 
+function startPackagedServer() {
+  const child = spawn(process.execPath, [PATHS.packagedServerMain], {
+    cwd: PATHS.runtimeDir,
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      STANDALONE: 'true',
+      HOST: '127.0.0.1',
+      PORT: '18790',
+      NODE_ENV: 'production',
+      SQLITE_PATH,
+    },
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  started.push(child);
+  return child;
+}
+
 async function ensureRuntime() {
-  if (await reachable(UI_URL)) {
+  if (!app.isPackaged && (await reachable(UI_URL))) {
     return UI_URL;
   }
   if (!(await reachable(`${API_URL}/healthz`))) {
     mkdirSync(path.dirname(SQLITE_PATH), { recursive: true });
-    startProcess(['--filter', '@truefoundry/trueforge', 'dev:serve:no-watch'], {
-      STANDALONE: 'true',
-      HOST: '127.0.0.1',
-      PORT: '18790',
-      NODE_ENV: 'development',
-      SQLITE_PATH,
-    });
-    await waitFor(`${API_URL}/healthz`, 90_000);
+    if (PATHS.usePackagedServer) {
+      startPackagedServer();
+      await waitFor(`${API_URL}/healthz`, 90_000);
+    } else {
+      startProcess(['--filter', '@truefoundry/trueforge', 'dev:serve:no-watch'], {
+        STANDALONE: 'true',
+        HOST: '127.0.0.1',
+        PORT: '18790',
+        NODE_ENV: 'development',
+        SQLITE_PATH,
+      });
+      await waitFor(`${API_URL}/healthz`, 90_000);
+    }
   }
-  const frontendSource = path.join(TRUEFORGE, 'packages', 'frontend', 'src', 'main.tsx');
-  if (existsSync(frontendSource)) {
-    startProcess(
-      ['--filter', 'frontend', 'exec', 'vite', '--host', '127.0.0.1', '--port', '13000', '--strictPort'],
-      {
-        FRONTEND_PORT: '13000',
-        VITE_SERVER_URL: API_URL,
-      },
-    );
-    await waitFor(UI_URL, 240_000);
-    return UI_URL;
+  if (!PATHS.usePackagedServer) {
+    const frontendSource = path.join(TRUEFORGE, 'packages', 'frontend', 'src', 'main.tsx');
+    if (existsSync(frontendSource)) {
+      startProcess(
+        ['--filter', 'frontend', 'exec', 'vite', '--host', '127.0.0.1', '--port', '13000', '--strictPort'],
+        {
+          FRONTEND_PORT: '13000',
+          VITE_SERVER_URL: API_URL,
+        },
+      );
+      await waitFor(UI_URL, 240_000);
+      return UI_URL;
+    }
   }
   if (await serverServesUi()) {
     return API_URL;
@@ -128,12 +162,12 @@ async function createWindow(uiUrl) {
     minWidth: 960,
     minHeight: 640,
     title: 'Kneel',
-    backgroundColor: '#141716',
+    backgroundColor: '#0f0f11',
     autoHideMenuBar: true,
     show: false,
     icon,
     webPreferences: {
-      preload: path.join(ROOT, 'desktop', 'preload.cjs'),
+      preload: PATHS.preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -175,8 +209,12 @@ async function createWindow(uiUrl) {
   });
 
   await installProjectBridge({
-    window, uiUrl, userData: app.getPath('userData'), ipcMain, dialog,
-    index: () => import('../trueforge/packages/trueforge/dist/kneel/projectIndex.js'),
+    window,
+    uiUrl,
+    userData: app.getPath('userData'),
+    ipcMain,
+    dialog,
+    index: () => import(PATHS.projectIndexUrl),
   });
   void window.loadURL(uiUrl);
   return window;
@@ -211,14 +249,14 @@ if (!gotLock) {
       height: 220,
       resizable: false,
       title: 'Kneel',
-      backgroundColor: '#141716',
+      backgroundColor: '#0f0f11',
       autoHideMenuBar: true,
       icon: existsSync(ICON_PATH) ? nativeImage.createFromPath(ICON_PATH) : undefined,
     });
     await loading.loadURL(
       'data:text/html;charset=utf-8,' +
         encodeURIComponent(
-          '<html><body style="margin:0;background:#141716;color:#edf2ef;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:100vh">Starting Kneel…</body></html>',
+          '<html><body style="margin:0;background:#0f0f11;color:#f4f4f5;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:100vh">Starting Kneel…</body></html>',
         ),
     );
     try {
@@ -232,7 +270,7 @@ if (!gotLock) {
       await loading.loadURL(
         'data:text/html;charset=utf-8,' +
           encodeURIComponent(
-            `<html><body style="margin:0;background:#141716;color:#edf2ef;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:100vh;padding:24px;text-align:center">${message}</body></html>`,
+            `<html><body style="margin:0;background:#0f0f11;color:#f4f4f5;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:100vh;padding:24px;text-align:center">${message}</body></html>`,
           ),
       );
     }
