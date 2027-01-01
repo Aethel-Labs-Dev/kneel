@@ -300,7 +300,7 @@ export function CommandPalette({
             placeholder={placeholder}
             autoComplete="off"
             spellCheck={false}
-            className="h-12 min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-secondary sm:h-13 sm:text-base"
+            className="h-12 min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none focus:outline-none focus-visible:!outline-none placeholder:text-text-secondary sm:h-13 sm:text-base"
           />
           <kbd className="rounded border border-border bg-secondary-bg px-1.5 py-0.5 text-[11px] font-medium text-text-secondary">
             Esc

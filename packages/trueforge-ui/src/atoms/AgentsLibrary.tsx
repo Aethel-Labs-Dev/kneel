@@ -46,6 +46,8 @@ import { ShellLink } from './primitives/ShellLink.js';
 import { Skeleton } from './primitives/Skeleton.js';
 import { DEFAULT_TABLE_PAGE_SIZE, TableCell, TableRow, TableTokenPagination } from './primitives/Table.js';
 import { Tooltip } from './primitives/Tooltip.js';
+import { type StarterWorkflowAgent } from './starterWorkflowAgents.js';
+import { StarterWorkflowAgentsSection } from './StarterWorkflowAgentsSection.js';
 
 /** API max page size for agents list. */
 const AGENTS_PAGE_SIZE_OPTIONS = [10, 25] as const;
@@ -885,6 +887,21 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
       : undefined;
   };
 
+  const handleSelectStarterTemplate = (template: StarterWorkflowAgent, agentSpec: AgentSpec) => {
+    track(AnalyticsEvents.Library.AGENT_EDITED, {
+      agent_id: `starter:${template.name}`,
+      agent_name: template.name,
+    });
+    onSelectAgent?.(template.name);
+    shell.selectLibraryAgent({
+      isMutable: true,
+      isCreateAgent: true,
+      agentName: template.name,
+      description: template.description,
+      agentSpec,
+    });
+  };
+
   const openAgentDetails = (agent: AgentLibraryEntry) => {
     const agentId = agent.agentId;
     if (agentId == null) return;
@@ -1073,7 +1090,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
                   'Build one in a chat, then save it as an agent.'
                 )
               }
-              className="flex-1"
+              className={query.trim() ? 'flex-1' : 'flex-none py-8'}
               {...(buildNowAction != null ? { action: buildNowAction } : {})}
             />
           ) : isMobile ? (
@@ -1089,6 +1106,13 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
               className="bg-card-bg"
             />
           )}
+          {!isInitialLoading && !error && query.trim() === '' ? (
+            <StarterWorkflowAgentsSection
+              savedAgentNames={new Set(agents.map(agent => agent.name))}
+              canMutate={canMutate}
+              onSelectTemplate={handleSelectStarterTemplate}
+            />
+          ) : null}
         </div>
         {!isInitialLoading && !error && (agents.length > 0 || hasPageNav) ? (
           <div className="shrink-0 border-t border-border">{pagination}</div>

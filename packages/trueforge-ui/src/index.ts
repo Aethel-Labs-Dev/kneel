@@ -654,4 +654,12 @@ export { SaveAgentForm } from './atoms/SaveAgentForm.js';
 export type { SaveAgentFormProps } from './atoms/SaveAgentForm.js';
 export { SessionsBrowserButton } from './atoms/SessionsBrowserButton.js';
 export type { SessionsBrowserButtonProps } from './atoms/SessionsBrowserButton.js';
+export {
+  STARTER_WORKFLOW_AGENTS,
+  buildStarterAgentSpec,
+  resolveStarterDefaultModel,
+} from './atoms/starterWorkflowAgents.js';
+export type { StarterWorkflowAgent, StarterWorkflowCategory } from './atoms/starterWorkflowAgents.js';
+export { StarterWorkflowAgentsSection } from './atoms/StarterWorkflowAgentsSection.js';
+export type { StarterWorkflowAgentsSectionProps } from './atoms/StarterWorkflowAgentsSection.js';
 export { UnsavedChangesIndicator } from './atoms/UnsavedChangesIndicator.js';

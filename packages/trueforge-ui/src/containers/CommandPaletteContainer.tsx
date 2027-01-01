@@ -18,14 +18,23 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 
 import { useAui, useAuiState } from '../assistant-ui.js';
 import { CommandPalette, type CommandPaletteItem } from '../atoms/primitives/CommandPalette.js';
+import {
+  buildStarterAgentSpec,
+  resolveStarterDefaultModel,
+  STARTER_WORKFLOW_AGENTS,
+} from '../atoms/starterWorkflowAgents.js';
+import { CATALOG_STALE_TIME_MS, useServerQueryClient } from '../server/queryClient.js';
+import { queryKeys } from '../server/queryKeys.js';
 import { isSchedulesChromeEnabled, isSessionsChromeEnabled, isSettingsChromeEnabled } from '../server/serverChrome.js';
 import {
   useOptionalAgentSessionsServer,
   useOptionalCatalogServer,
   useOptionalScheduleServer,
+  useOptionalServer,
   useServerCapabilities,
 } from '../server/ServerContext.js';
 import { useOptionalShellMode, type SettingsSection } from '../server/ShellModeContext.js';
+import type { ModelSelection } from '../server/types.js';
 import { useTheme } from '../theme/ThemeProvider.js';
 import { useOptionalProjectWorkspace } from './ProjectWorkspace/index.js';
 
@@ -48,6 +57,8 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   const aui = useAui();
   const threadItems = useAuiState(s => s.threads.threadItems);
   const shell = useOptionalShellMode();
+  const server = useOptionalServer();
+  const queryClient = useServerQueryClient();
   const catalog = useOptionalCatalogServer();
   const sessions = useOptionalAgentSessionsServer();
   const schedules = useOptionalScheduleServer();
@@ -194,6 +205,57 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
       });
     }
 
+    if (shell?.isComposerEnabled) {
+      for (const template of STARTER_WORKFLOW_AGENTS) {
+        out.push({
+          id: `workflow-${template.name}`,
+          group: 'Starter Workflows',
+          title: template.title,
+          subtitle: `${template.category} · ${template.description}`,
+          icon: <Sparkles className="size-4" />,
+          keywords: `${template.name} ${template.category} ${template.keywords} workflow template`,
+          preview: {
+            description: template.description,
+            details: [
+              ['Category', template.category],
+              ['Sandbox', template.recommendedSandbox ? 'Enabled when available' : 'Off'],
+              ['Web search', template.recommendedWebSearch ? 'Enabled when available' : 'Off'],
+            ],
+          },
+          onSelect: () => {
+            clearOverlays();
+            void (async () => {
+              let models: ModelSelection[] =
+                queryClient.getQueryData<ModelSelection[]>(queryKeys.catalog.models()) ?? [];
+              if (models.length === 0 && server != null) {
+                try {
+                  models = await queryClient.ensureQueryData({
+                    queryKey: queryKeys.catalog.models(),
+                    queryFn: () => server.getModels(),
+                    staleTime: CATALOG_STALE_TIME_MS,
+                  });
+                } catch {
+                  models = [];
+                }
+              }
+              const defaultModel = resolveStarterDefaultModel({ models });
+              shell.selectLibraryAgent({
+                isMutable: true,
+                isCreateAgent: true,
+                agentName: template.name,
+                description: template.description,
+                agentSpec: buildStarterAgentSpec({
+                  template,
+                  model: defaultModel,
+                  capabilities,
+                }),
+              });
+            })();
+          },
+        });
+      }
+    }
+
     if (isSettingsChromeEnabled({ catalog, capabilities }) && shell) {
       const openSettingsSection = (section: SettingsSection) => {
         clearOverlays();
@@ -283,7 +345,9 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
     mode,
     preference,
     project,
+    queryClient,
     schedules,
+    server,
     sessions,
     setTheme,
     shell,
