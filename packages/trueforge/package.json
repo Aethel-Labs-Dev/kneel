@@ -28,6 +28,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
+    "test:kneel-project": "node --import tsx --test tests/kneel/projectIndex.test.mjs",
     "test:kneel-recovery": "node --import tsx --test tests/kneel/recovery.test.mjs",
     "typecheck:kneel": "tsc -p tests/kneel/tsconfig.json",
     "test:kneel-consent": "node --import tsx --test tests/kneel/consent.test.mjs",
