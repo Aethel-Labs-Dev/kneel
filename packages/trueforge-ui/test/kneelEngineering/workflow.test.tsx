@@ -1,10 +1,13 @@
 import { ComposerBusyProvider } from '@/hooks/useComposerBusyState.js';
 import { ProjectEngineering } from '@/kneelEngineering/ProjectEngineering.js';
 import {
+  MAX_ACTION_BATCH,
   armRequest,
   clipEvidence,
   parseAction,
+  parseActions,
   performAction,
+  performActions,
   prepareContext,
   projectTranscript,
   replacement,
@@ -130,4 +133,33 @@ it('only follows indexed searches when opted in and never follows a write automa
   const gated = await mount('/repo', edit, 2);
   expect(await screen.findByText('Review edit')).toBeDefined();
   expect(gated.api.edit).not.toHaveBeenCalled();
+});
+it('parses and gates batched actions cleanly without auto-running edits', async () => {
+  const batch = [{ action: 'read', path: 'lib.ts' }, edit] as const;
+  expect(parseAction(block(batch))).toBeNull();
+  expect(parseActions(block(batch))).toEqual([...batch]);
+  expect(
+    parseActions(block(Array.from({ length: MAX_ACTION_BATCH + 1 }, () => ({ action: 'read', path: 'a.ts' })))),
+  ).toBeNull();
+  expect(parseActions(block([]))).toBeNull();
+
+  const api = bridge();
+  const out = await performActions({ bridge: api, root: '/repo', actions: [...batch] });
+  expect(out).toContain('[1/2] read lib.ts');
+  expect(out).toContain('[2/2] edit lib.ts');
+  expect(out).toContain('Verification exit code 1');
+  expect(api.edit).toHaveBeenCalledOnce();
+
+  const failingBatch = [
+    { action: 'edit', path: 'lib.ts', before: 'x = 1', after: 'x = 2' },
+    { action: 'edit', path: 'lib.ts', before: 'missing-substr', after: 'x = 3' },
+  ] as const;
+  await expect(performActions({ bridge: api, root: '/repo', actions: [...failingBatch] })).rejects.toThrow(
+    /\[1\/2\] edit lib\.ts[\s\S]*\[2\/2\] edit lib\.ts failed/,
+  );
+
+  const uiBatch = [edit, { ...edit, path: 'other.ts', before: 'x = 1', after: 'x = 3' }] as const;
+  const { api: uiApi } = await mount('/repo', uiBatch, 2);
+  expect(await screen.findByText('Review edits')).toBeDefined();
+  expect(uiApi.edit).not.toHaveBeenCalled();
 });

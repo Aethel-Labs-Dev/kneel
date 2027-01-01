@@ -17,12 +17,30 @@ import {
   armRequest,
   clipEvidence,
   consumeRequest,
-  pendingAction,
-  performAction,
+  pendingActions,
+  performActions,
   prepareContext,
   reviewCommand,
   taskPrompt,
+  type ProjectAction,
 } from './workflow.js';
+
+function formatActionPreview(action: ProjectAction): string {
+  if (action.action === 'edit') {
+    return (
+      action.path +
+      '\n− ' +
+      (action.before ?? '(new file)') +
+      '\n+ ' +
+      action.after +
+      (action.verify ? '\n\nThen confirm a separate check on your computer\n' + action.verify : '')
+    );
+  }
+  if (action.action === 'run') return action.command;
+  if (action.action === 'review') return reviewCommand;
+  if (action.action === 'read') return action.path;
+  return action.query;
+}
 
 type Props = { canStart: boolean; busy: boolean };
 
@@ -70,7 +88,7 @@ function TaskControls({ bridge, project, canStart, busy }: Props & { project: Pr
   const binding = JSON.stringify([root, branch]);
   const last = useAuiState(s => (s.thread.isRunning ? undefined : s.thread.messages.at(-1)?.id));
   const messages = aui.thread().getState().messages;
-  const pending = last ? pendingAction({ root: binding, messages }) : null;
+  const pending = last ? pendingActions({ root: binding, messages }) : null;
   const [autoSearch, setAutoSearch] = useState(false);
   const [searching, setSearching] = useState(false);
   const [commandActive, setCommandActive] = useState(false);
@@ -80,22 +98,32 @@ function TaskControls({ bridge, project, canStart, busy }: Props & { project: Pr
   const [result, setResult] = useState<{ at: string; text: string } | null>(null);
   const lock = useRef(false);
   const record = (action: string) => track(AnalyticsEvents.Project.ACTION, { action });
-  const action = pending?.action;
-  const isCommand = action?.action === 'run' || action?.action === 'review';
+  const actions = pending?.actions ?? [];
+  const hasActions = actions.length > 0;
+  const isCommand = actions.some(a => a.action === 'run' || a.action === 'review');
+  const hasEdit = actions.some(a => a.action === 'edit');
+  const hasVerify = actions.some(a => a.action === 'edit' && Boolean(a.verify));
   const shown = result?.at === last ? result : null;
-  const searchId = pending?.action.action === 'search' && pending.searches > 0 ? pending.id : undefined;
-  const searchQuery = action?.action === 'search' ? action.query : undefined;
+  const onlySearches = hasActions && actions.every(a => a.action === 'search');
+  const searchId = onlySearches && (pending?.searches ?? 0) > 0 ? pending?.id : undefined;
+  const searchQueries = onlySearches ? actions.map(a => (a.action === 'search' ? a.query : '')).filter(Boolean) : [];
+  const searchKey = searchQueries.join('\0');
   const remaining = pending?.searches ?? 0;
   const [paused, setPaused] = useState<string>();
   useEffect(() => {
-    if (!searchId || !searchQuery || busy || paused === searchId || !last) return;
+    if (!searchId || !searchKey || busy || paused === searchId || !last) return;
+    const queries = searchKey.split('\0').filter(Boolean);
     let current = true;
     setSearching(true);
-    async function investigate({ id, query }: { id: string; query: string }) {
+    async function investigate({ id, list }: { id: string; list: string[] }) {
       try {
-        const hits = await bridge.search(root, query);
+        const hitGroups = await Promise.all(list.map(q => bridge.search(root, q)));
         if (!current || aui.thread().getState().messages.at(-1)?.id !== last || !consumeRequest(id)) return;
-        const context = clipEvidence(JSON.stringify(hits.slice(0, 10), null, 2));
+        const payload =
+          list.length === 1
+            ? (hitGroups[0] ?? []).slice(0, 10)
+            : list.map((q, i) => ({ query: q, hits: (hitGroups[i] ?? []).slice(0, 8) }));
+        const context = clipEvidence(JSON.stringify(payload, null, 2));
         const text = taskPrompt({
           id: armRequest(binding, remaining - 1),
           task: 'Continue from these indexed matches. Propose the next change or ask for missing evidence.',
@@ -111,12 +139,12 @@ function TaskControls({ bridge, project, canStart, busy }: Props & { project: Pr
         if (current) setSearching(false);
       }
     }
-    void investigate({ id: searchId, query: searchQuery });
+    void investigate({ id: searchId, list: queries });
     return () => {
       current = false;
       setSearching(false);
     };
-  }, [aui, binding, bridge, busy, last, paused, remaining, root, searchId, searchQuery, send]);
+  }, [aui, binding, bridge, busy, last, paused, remaining, root, searchId, searchKey, send]);
   function pauseSearch() {
     record('pause_search');
     setPaused(searchId);
@@ -146,11 +174,12 @@ function TaskControls({ bridge, project, canStart, busy }: Props & { project: Pr
   }
   async function execute() {
     if (!last || !pending || busy || !consumeRequest(pending.id)) return;
-    record('execute_' + pending.action.action);
-    setCommandActive(isCommand || (pending.action.action === 'edit' && Boolean(pending.action.verify)));
+    const actionLabel = pending.actions.length === 1 ? (pending.actions[0]?.action ?? 'batch') : 'batch';
+    record('execute_' + actionLabel);
+    setCommandActive(isCommand || hasVerify);
     await operate(async () => {
       try {
-        const evidence = await performAction({ bridge, root, action: pending.action });
+        const evidence = await performActions({ bridge, root, actions: pending.actions });
         setResult({ at: last, text: clipEvidence(evidence) });
         window.dispatchEvent(new Event(projectChanged));
       } catch (err) {
@@ -210,7 +239,7 @@ function TaskControls({ bridge, project, canStart, busy }: Props & { project: Pr
       setError(getErrorMessage(err, 'Unable to stop command.'));
     }
   }
-  const showAction = action && dismissed !== last && !shown && !preview;
+  const showAction = hasActions && dismissed !== last && !shown && !preview;
   return (
     <section
       aria-label="Project coding"
@@ -278,29 +307,26 @@ function TaskControls({ bridge, project, canStart, busy }: Props & { project: Pr
           <p>
             {isCommand
               ? 'This command runs on your computer with your user permissions.'
-              : action.action === 'edit'
+              : hasEdit
                 ? 'Review the exact replacement before applying it.'
                 : 'Review the result before sharing it.'}
           </p>
           <pre className="text-text-primary max-h-[22vh] overflow-auto whitespace-pre-wrap break-all rounded border border-input-border p-2">
-            {action.action === 'edit'
-              ? action.path +
-                '\n− ' +
-                (action.before ?? '(new file)') +
-                '\n+ ' +
-                action.after +
-                (action.verify ? '\n\nThen confirm a separate check on your computer\n' + action.verify : '')
-              : action.action === 'run'
-                ? action.command
-                : action.action === 'review'
-                  ? reviewCommand
-                  : action.action === 'read'
-                    ? action.path
-                    : action.query}
+            {actions.length === 1 && actions[0]
+              ? formatActionPreview(actions[0])
+              : actions
+                  .map((item, idx) => `[${idx + 1}/${actions.length}] ${item.action}\n${formatActionPreview(item)}`)
+                  .join('\n\n')}
           </pre>
           <div className="flex flex-wrap gap-2">
             <Button.Secondary type="button" size="small" disabled={busy} onClick={execute}>
-              {isCommand ? 'Review command' : action.action === 'edit' ? 'Review edit' : 'Load evidence'}
+              {isCommand
+                ? 'Review command'
+                : hasEdit
+                  ? actions.length > 1
+                    ? 'Review edits'
+                    : 'Review edit'
+                  : 'Load evidence'}
             </Button.Secondary>
             <Button.Ghost type="button" size="small" onClick={dismiss}>
               Reject
