@@ -51,7 +51,7 @@ function verifyPackagedAssetsAndLinks(runtimeRoot) {
   scanLinks(runtimeRoot);
 }
 
-function verifyRuntimeInElectron() {
+function runElectronCheck(modules) {
   const electronBin = resolveElectronBin();
   const checkScript = `
     const { createRequire } = require('node:module');
@@ -69,7 +69,7 @@ function verifyRuntimeInElectron() {
           throw new Error('Unexpected SQLite query result in Electron runtime');
         }
       } else {
-        req.resolve(mod + '/package.json');
+        req.resolve(mod);
       }
     }
     console.log('Verified Electron runtime modules:', modules.join(', '));
@@ -77,7 +77,7 @@ function verifyRuntimeInElectron() {
 
   execFileSync(
     electronBin,
-    ['-e', checkScript, RUNTIME_DIR, JSON.stringify(verifyModules)],
+    ['-e', checkScript, RUNTIME_DIR, JSON.stringify(modules)],
     {
       cwd: ROOT,
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -94,40 +94,42 @@ const sqlitePrebuild = path.join(
   `${process.platform}-${targetArch}.node`,
 );
 
-// better-sqlite3 >= 13 ships N-API (node-addon-api) prebuilds that load cleanly
-// inside Electron without needing native node-gyp / Visual Studio rebuilds.
 if (verifyOnly) {
   verifyPackagedAssetsAndLinks(RUNTIME_DIR);
-  verifyRuntimeInElectron();
+  runElectronCheck(verifyModules);
   process.exit(0);
 }
 
+let sqliteReady = false;
 if (targetArch === process.arch) {
   try {
-    verifyRuntimeInElectron();
-    process.exit(0);
+    runElectronCheck(['better-sqlite3']);
+    sqliteReady = true;
   } catch (err) {
     console.warn(
       `Electron SQLite prebuild verification failed (${err.message}); falling back to @electron/rebuild.`,
     );
   }
-}
-
-if (existsSync(sqlitePrebuild) && targetArch !== process.arch) {
+} else if (existsSync(sqlitePrebuild)) {
   console.log(`Found N-API prebuild for better-sqlite3 at ${sqlitePrebuild}`);
-  process.exit(0);
+  sqliteReady = true;
 }
 
-const electronVersion = require('electron/package.json').version;
-const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-execFileSync(
-  npxCmd,
-  ['--no-install', 'electron-rebuild', '-v', electronVersion, '-m', RUNTIME_DIR, '-w', 'better-sqlite3', '--arch', targetArch],
-  {
-    cwd: ROOT,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  },
-);
+if (!sqliteReady) {
+  const electronVersion = require('electron/package.json').version;
+  const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+  execFileSync(
+    npxCmd,
+    ['--no-install', 'electron-rebuild', '-v', electronVersion, '-m', RUNTIME_DIR, '-w', 'better-sqlite3', '--arch', targetArch],
+    {
+      cwd: ROOT,
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    },
+  );
+}
 
-verifyRuntimeInElectron();
+const extraModules = verifyModules.filter((mod) => !sqliteReady || mod !== 'better-sqlite3');
+if (extraModules.length > 0 && targetArch === process.arch) {
+  runElectronCheck(extraModules);
+}
