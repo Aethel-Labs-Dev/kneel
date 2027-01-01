@@ -5,6 +5,7 @@ node_modules/
 
 /trueforge-baseline/
 /desktop/runtime/
+/desktop/.runtime-stage-tmp/
 /dist-electron/
 /*.log
 /.keel-local/

@@ -21,7 +21,6 @@
     "dist:win": "electron-builder --win nsis portable --x64 --publish never"
   },
   "devDependencies": {
-    "@electron/rebuild": "^3.7.2",
     "electron": "^39.2.7",
     "electron-builder": "^25.1.8"
   },
@@ -29,6 +28,7 @@
     "appId": "dev.aethel.kneel",
     "productName": "Kneel",
     "asar": true,
+    "npmRebuild": false,
     "directories": {
       "output": "dist-electron"
     },
