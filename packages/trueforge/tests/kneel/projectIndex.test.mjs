@@ -9,6 +9,7 @@ import {
   MAX_CACHED_REPOS,
   MAX_CONTEXT_CHARS,
   MAX_FILE_BYTES,
+  MAX_INDEXED_FILES,
   MAX_PREVIEW_CHARS,
   clearProjectIndexCache,
   getProjectContext,
@@ -443,4 +444,42 @@ test('bounded context, walk fallback, subdirectory scoping, and edge cases', asy
     const res = await searchProject(r, 'cacheItem');
     assert.equal(res.length, 1);
   }
+});
+
+test('indexes past the legacy 2000-file limit and picks up incremental git edits accurately', async t => {
+  assert.ok(MAX_INDEXED_FILES >= 10_000);
+  const base = mkdtempSync(path.join(tmpdir(), 'kneel-idx-scale-'));
+  t.after(() => {
+    clearProjectIndexCache();
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  // 1. Over 2000 files stay indexed cleanly without truncation
+  const large = path.join(base, 'large-walk');
+  for (let i = 0; i < 2050; i++) {
+    writeFixture(large, `mod_${Math.floor(i / 100)}/file_${i}.ts`, `export const token_${i} = ${i};\n`);
+  }
+  const largeStats = await getProjectIndexStats(large);
+  assert.ok(largeStats);
+  assert.equal(largeStats.fileCount, 2050);
+  assert.equal(largeStats.truncated, false);
+  const tailHit = await searchProject(large, 'token_2049');
+  assert.equal(tailHit[0]?.path, 'mod_20/file_2049.ts');
+
+  // 2. Git incremental delta detects edits, new untracked files, and deletions after HEAD match
+  const repo = path.join(base, 'git-delta');
+  writeFixture(repo, 'src/main.ts', 'export const deltaAlpha = 1;\n');
+  initGitRepo(repo);
+  execFileSync('git', ['add', '.'], { cwd: repo });
+  execFileSync('git', ['commit', '-q', '-m', 'init'], { cwd: repo });
+
+  assert.equal((await searchProject(repo, 'deltaAlpha'))[0]?.path, 'src/main.ts');
+  writeFixture(repo, 'src/main.ts', 'export const deltaBetaRevised = 2;\n');
+  writeFixture(repo, 'src/extra.ts', 'export const orphanTempWidget = 3;\n');
+  assert.equal((await searchProject(repo, 'deltaBetaRevised'))[0]?.path, 'src/main.ts');
+  assert.equal((await searchProject(repo, 'orphanTempWidget'))[0]?.path, 'src/extra.ts');
+  unlinkSync(path.join(repo, 'src/extra.ts'));
+  assert.equal((await searchProject(repo, 'orphanTempWidget')).length, 0);
+  const afterDeleteStats = await getProjectIndexStats(repo);
+  assert.equal(afterDeleteStats?.fileCount, 1);
 });

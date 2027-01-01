@@ -8,9 +8,9 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 
 export const MAX_CACHED_REPOS = 8;
-export const MAX_INDEXED_FILES = 2_000;
+export const MAX_INDEXED_FILES = 10_000;
 export const MAX_FILE_BYTES = 256 * 1024;
-export const MAX_INDEX_TOTAL_BYTES = 8 * 1024 * 1024;
+export const MAX_INDEX_TOTAL_BYTES = 16 * 1024 * 1024;
 export const MAX_STORED_LINES_PER_FILE = 1_500;
 export const MAX_LINE_LENGTH = 2_000;
 export const MAX_TERMS_PER_FILE = 500;
@@ -26,6 +26,7 @@ const BINARY_PROBE_BYTES = 8_192;
 const GIT_TIMEOUT_MS = 5_000;
 const GIT_MAX_BUFFER = 8 * 1024 * 1024;
 const RECENT_STAT_WINDOW_MS = 1_500;
+const INDEX_IO_BATCH_SIZE = 32;
 const MIN_SCORE_THRESHOLD = 0.25;
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
@@ -166,6 +167,8 @@ interface RepoIndex {
   canonicalRoot: string;
   mode: 'git' | 'walk';
   gitHead: string | null;
+  gitRelToTop: string | null;
+  lastDirtyPaths: Set<string>;
   files: Map<string, IndexedFile>;
   postings: Map<string, Map<string, number>>;
   termDocFreq: Map<string, number>;
@@ -2378,9 +2381,7 @@ async function runGit(cwd: string, args: string[]): Promise<string | null> {
   }
 }
 
-async function discoverGitCandidates(
-  canonicalRoot: string,
-): Promise<{ gitHead: string | null; candidates: CandidateEntry[]; skippedSymlink: number } | null> {
+async function resolveGitSubdirPrefix(canonicalRoot: string): Promise<string | null> {
   const toplevel = await runGit(canonicalRoot, ['rev-parse', '--show-toplevel']);
   if (toplevel === null) {
     return null;
@@ -2391,19 +2392,80 @@ async function discoverGitCandidates(
   } catch {
     return null;
   }
-  const relToTop = path.relative(canonicalTop, canonicalRoot);
+  const relToTop = toPosix(path.relative(canonicalTop, canonicalRoot));
   if (relToTop.startsWith('..') || path.isAbsolute(relToTop)) {
     return null;
   }
+  return relToTop;
+}
 
-  const headRaw = await runGit(canonicalRoot, ['rev-parse', 'HEAD']);
+function parseGitStatusPaths(
+  statusRaw: string,
+  relToTop: string,
+): { dirtyPaths: Set<string>; hasGitignoreChange: boolean } {
+  const dirtyPaths = new Set<string>();
+  let hasGitignoreChange = false;
+  const records = statusRaw.split('\0');
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i];
+    if (!record || record.length < 4) {
+      continue;
+    }
+    const xy = record.slice(0, 2);
+    const pathsToRecord = [record.slice(3)];
+    if ((xy.startsWith('R') || xy.startsWith('C')) && i + 1 < records.length) {
+      const orig = records[i + 1];
+      if (orig) {
+        pathsToRecord.push(orig);
+      }
+      i++;
+    }
+    for (const rawTopPath of pathsToRecord) {
+      const normalizedTop = rawTopPath.replace(/\\/g, '/').replace(/^\.\//, '');
+      if (normalizedTop === '.gitignore' || normalizedTop.endsWith('/.gitignore')) {
+        hasGitignoreChange = true;
+      }
+      let scoped = normalizedTop;
+      if (relToTop.length > 0) {
+        const prefix = `${relToTop}/`;
+        if (!normalizedTop.startsWith(prefix)) {
+          continue;
+        }
+        scoped = normalizedTop.slice(prefix.length);
+      }
+      const relPath = normalizeRelPath(scoped);
+      if (relPath) {
+        dirtyPaths.add(relPath);
+      }
+    }
+  }
+  return { dirtyPaths, hasGitignoreChange };
+}
+
+async function discoverGitCandidates(canonicalRoot: string): Promise<{
+  gitHead: string | null;
+  relToTop: string;
+  dirtyPaths: Set<string>;
+  candidates: CandidateEntry[];
+  skippedSymlink: number;
+} | null> {
+  const relToTop = await resolveGitSubdirPrefix(canonicalRoot);
+  if (relToTop === null) {
+    return null;
+  }
+
+  const [headRaw, trackedRaw, untrackedRaw, statusRaw] = await Promise.all([
+    runGit(canonicalRoot, ['rev-parse', 'HEAD']),
+    runGit(canonicalRoot, ['ls-files', '-z', '--cached', '-s']),
+    runGit(canonicalRoot, ['ls-files', '-z', '--others', '--exclude-standard']),
+    runGit(canonicalRoot, ['status', '--porcelain=v1', '-z', '-uall']),
+  ]);
   const gitHead = headRaw ? headRaw.trim() : null;
-
-  const trackedRaw = await runGit(canonicalRoot, ['ls-files', '-z', '--cached', '-s']);
-  const untrackedRaw = await runGit(canonicalRoot, ['ls-files', '-z', '--others', '--exclude-standard']);
   if (trackedRaw === null) {
     return null;
   }
+
+  const dirtyPaths = statusRaw !== null ? parseGitStatusPaths(statusRaw, relToTop).dirtyPaths : new Set<string>();
 
   const seen = new Map<string, CandidateEntry>();
   let skippedSymlink = 0;
@@ -2448,6 +2510,8 @@ async function discoverGitCandidates(
 
   return {
     gitHead,
+    relToTop,
+    dirtyPaths,
     candidates: Array.from(seen.values()),
     skippedSymlink,
   };
@@ -2546,7 +2610,7 @@ async function discoverWalkCandidates(
 
   const stack: string[] = [''];
   let visitedDirs = 0;
-  const maxDirs = 5_000;
+  const maxDirs = 20_000;
 
   while (stack.length > 0 && visitedDirs < maxDirs && candidates.length < MAX_INDEXED_FILES * 3) {
     const relDir = stack.pop();
@@ -2754,6 +2818,8 @@ function createEmptyIndex(canonicalRoot: string, mode: 'git' | 'walk', gitHead: 
     canonicalRoot,
     mode,
     gitHead,
+    gitRelToTop: null,
+    lastDirtyPaths: new Set(),
     files: new Map(),
     postings: new Map(),
     termDocFreq: new Map(),
@@ -2798,21 +2864,322 @@ async function refreshProjectIndex(root: string): Promise<RepoIndex | null> {
   }
 }
 
+type PreparedCandidateResult =
+  | { status: 'unchanged'; relPath: string }
+  | {
+      status: 'remove';
+      relPath: string;
+      reason: 'symlink' | 'oversize' | 'unreadable' | 'binary' | 'secret' | 'missing';
+    }
+  | {
+      status: 'ready';
+      relPath: string;
+      wasUpdate: boolean;
+      fingerprint: FileFingerprint;
+      contentHash: string;
+      rawLines: string[];
+      symbols: ProjectSymbol[];
+      imports: ExtractedImport[];
+      refs: Map<string, number[]>;
+      terms: Map<string, number>;
+      rawTerms: Set<string>;
+      concepts: Map<string, number>;
+      docLength: number;
+      pathTokens: string[];
+      ext: string;
+      embedding: Float32Array;
+      priority: number;
+    };
+
+async function prepareCandidateForIndex(
+  canonicalRoot: string,
+  relPath: string,
+  existing: IndexedFile | undefined,
+  dirCache: Map<string, boolean>,
+  now: number,
+  forceContentCheck: boolean,
+): Promise<PreparedCandidateResult> {
+  const statResult = await safeStatRegularFile(canonicalRoot, relPath, dirCache);
+  if (statResult.kind !== 'ok') {
+    const reason =
+      statResult.kind === 'symlink'
+        ? 'symlink'
+        : statResult.kind === 'oversize'
+          ? 'oversize'
+          : statResult.kind === 'unreadable'
+            ? 'unreadable'
+            : 'missing';
+    return { status: 'remove', relPath, reason };
+  }
+
+  const fp = toFingerprint(statResult.stat);
+  const isRecent = now - fp.mtimeMs < RECENT_STAT_WINDOW_MS || now - fp.ctimeMs < RECENT_STAT_WINDOW_MS;
+  if (!forceContentCheck && existing && sameFingerprint(existing.fingerprint, fp) && !isRecent) {
+    return { status: 'unchanged', relPath };
+  }
+
+  const opened = await safeOpenRegularFile(canonicalRoot, relPath, dirCache);
+  if (opened.kind !== 'ok') {
+    const reason =
+      opened.kind === 'symlink'
+        ? 'symlink'
+        : opened.kind === 'oversize'
+          ? 'oversize'
+          : opened.kind === 'unreadable'
+            ? 'unreadable'
+            : 'missing';
+    return { status: 'remove', relPath, reason };
+  }
+
+  let content: string | null;
+  try {
+    content = await readSafeTextContent(opened.handle, opened.stat.size);
+  } catch {
+    content = null;
+  } finally {
+    await opened.handle.close();
+  }
+
+  if (content === null) {
+    return { status: 'remove', relPath, reason: 'binary' };
+  }
+
+  if (PRIVATE_KEY_HEADER_RE.test(content)) {
+    return { status: 'remove', relPath, reason: 'secret' };
+  }
+
+  const contentHash = createHash('sha256').update(content).digest('hex');
+  if (existing?.contentHash === contentHash) {
+    existing.fingerprint = toFingerprint(opened.stat);
+    return { status: 'unchanged', relPath };
+  }
+
+  const sanitized = redactSecrets(content);
+  const rawLines = sanitized.split(/\r?\n/);
+  const { symbols, imports, refs } = extractSymbolsAndImports(relPath, sanitized, rawLines);
+  const { terms, rawTerms, concepts, docLength } = buildFileTerms(relPath, sanitized, symbols);
+  const pathTokens = splitIdentifierParts(relPath);
+  const ext = path.posix.extname(relPath).toLowerCase();
+  const embedding = buildEmbedding(terms, concepts, pathTokens, symbols);
+
+  return {
+    status: 'ready',
+    relPath,
+    wasUpdate: existing !== undefined,
+    fingerprint: toFingerprint(opened.stat),
+    contentHash,
+    rawLines,
+    symbols,
+    imports,
+    refs,
+    terms,
+    rawTerms,
+    concepts,
+    docLength,
+    pathTokens,
+    ext,
+    embedding,
+    priority: computeFilePriority(relPath, opened.stat.size),
+  };
+}
+
+function recordRemoveReason(
+  delta: IndexDeltaStats,
+  reason: Extract<PreparedCandidateResult, { status: 'remove' }>['reason'],
+): void {
+  if (reason === 'symlink') {
+    delta.skippedSymlink++;
+  } else if (reason === 'oversize') {
+    delta.skippedOversize++;
+  } else if (reason === 'unreadable') {
+    delta.skippedUnreadable++;
+  } else if (reason === 'binary') {
+    delta.skippedBinary++;
+  } else if (reason === 'secret') {
+    delta.skippedSecret++;
+  }
+}
+
+function applyPreparedCandidate(index: RepoIndex, prepared: PreparedCandidateResult, delta: IndexDeltaStats): boolean {
+  if (prepared.status === 'unchanged') {
+    delta.unchanged++;
+    return false;
+  }
+  if (prepared.status === 'remove') {
+    let graphDirty = false;
+    if (index.files.has(prepared.relPath)) {
+      removeFileFromIndex(index, prepared.relPath);
+      delta.removed++;
+      graphDirty = true;
+    }
+    recordRemoveReason(delta, prepared.reason);
+    return graphDirty;
+  }
+
+  if (prepared.wasUpdate) {
+    removeFileFromIndex(index, prepared.relPath);
+  }
+
+  const boundedLines: string[] = [];
+  let storedBytes = 0;
+  const remainingBudget = Math.max(0, MAX_INDEX_TOTAL_BYTES - index.storedBytes);
+  if (remainingBudget > 0) {
+    const maxLineCount = Math.min(prepared.rawLines.length, MAX_STORED_LINES_PER_FILE);
+    for (let i = 0; i < maxLineCount; i++) {
+      const line = prepared.rawLines[i] ?? '';
+      const safeLine = line.length > MAX_LINE_LENGTH ? line.slice(0, MAX_LINE_LENGTH) : line;
+      const bytes = Buffer.byteLength(safeLine, 'utf8') + 1;
+      if (storedBytes + bytes > remainingBudget) {
+        break;
+      }
+      boundedLines.push(safeLine);
+      storedBytes += bytes;
+    }
+  }
+
+  const doc: IndexedFile = {
+    relPath: prepared.relPath,
+    lowerPath: prepared.relPath.toLowerCase(),
+    pathTokens: prepared.pathTokens,
+    isTest: isTestPath(prepared.relPath),
+    isDoc: DOC_EXTENSIONS.has(prepared.ext),
+    isConfig: CONFIG_EXTENSIONS.has(prepared.ext),
+    fingerprint: prepared.fingerprint,
+    contentHash: prepared.contentHash,
+    lineCount: prepared.rawLines.length,
+    storedBytes,
+    lines: boundedLines.length > 0 ? boundedLines : null,
+    terms: prepared.terms,
+    rawTerms: prepared.rawTerms,
+    concepts: prepared.concepts,
+    docLength: prepared.docLength,
+    embedding: prepared.embedding,
+    symbols: prepared.symbols,
+    refs: prepared.refs,
+    rawImports: prepared.imports,
+    priority: prepared.priority,
+  };
+
+  addFileToIndex(index, doc);
+  if (prepared.wasUpdate) {
+    delta.updated++;
+  } else {
+    delta.added++;
+  }
+  return true;
+}
+
+async function tryIncrementalGitDelta(index: RepoIndex): Promise<RepoIndex | null> {
+  if (
+    index.mode !== 'git' ||
+    index.files.size === 0 ||
+    index.gitHead === null ||
+    index.gitRelToTop === null ||
+    index.truncated
+  ) {
+    return null;
+  }
+  const relToTop = index.gitRelToTop;
+  const [headRaw, statusRaw] = await Promise.all([
+    runGit(index.canonicalRoot, ['rev-parse', 'HEAD']),
+    runGit(index.canonicalRoot, ['status', '--porcelain=v1', '-z', '-uall']),
+  ]);
+  if (headRaw?.trim() !== index.gitHead || statusRaw === null) {
+    return null;
+  }
+
+  const { dirtyPaths, hasGitignoreChange } = parseGitStatusPaths(statusRaw, relToTop);
+  if (hasGitignoreChange) {
+    return null;
+  }
+  for (const prev of index.lastDirtyPaths) {
+    if (prev === '.gitignore' || prev.endsWith('/.gitignore')) {
+      return null;
+    }
+  }
+
+  const checkPaths = new Set<string>(dirtyPaths);
+  for (const prev of index.lastDirtyPaths) {
+    checkPaths.add(prev);
+  }
+  if (checkPaths.size + index.files.size > MAX_INDEXED_FILES) {
+    return null;
+  }
+
+  touchRepoCache(index.canonicalRoot, index);
+  const delta = emptyDelta('git');
+  const dirCache = new Map<string, boolean>();
+  const now = Date.now();
+  const candidatesToCheck: string[] = [];
+
+  for (const relPath of checkPaths) {
+    if (hasExcludedDirSegment(relPath)) {
+      delta.skippedIgnored++;
+      continue;
+    }
+    if (isSecretPath(relPath)) {
+      delta.skippedSecret++;
+      continue;
+    }
+    if (isBinaryOrNoisyPath(relPath)) {
+      delta.skippedBinary++;
+      continue;
+    }
+    candidatesToCheck.push(relPath);
+  }
+
+  let graphDirty = false;
+  let checkedCount = 0;
+  for (let i = 0; i < candidatesToCheck.length; i += INDEX_IO_BATCH_SIZE) {
+    const batch = candidatesToCheck.slice(i, i + INDEX_IO_BATCH_SIZE);
+    const prepared = await Promise.all(
+      batch.map(relPath =>
+        prepareCandidateForIndex(index.canonicalRoot, relPath, index.files.get(relPath), dirCache, now, true),
+      ),
+    );
+    for (const item of prepared) {
+      checkedCount++;
+      if (applyPreparedCandidate(index, item, delta)) {
+        graphDirty = true;
+      }
+    }
+  }
+
+  delta.unchanged += Math.max(0, index.files.size - delta.added - delta.updated);
+  if (checkedCount > 0 && delta.unchanged > index.files.size) {
+    delta.unchanged = index.files.size;
+  }
+  index.lastDirtyPaths = dirtyPaths;
+  if (graphDirty) {
+    rebuildDependencyGraph(index);
+  }
+  index.lastDelta = delta;
+  return index;
+}
+
 async function buildProjectIndex(root: string): Promise<RepoIndex | null> {
   const canonicalRoot = await resolveCanonicalRoot(root);
   if (!canonicalRoot) {
     return null;
   }
 
+  const cachedIndex = repoCache.get(canonicalRoot);
+  if (cachedIndex) {
+    const fastUpdated = await tryIncrementalGitDelta(cachedIndex);
+    if (fastUpdated) {
+      return fastUpdated;
+    }
+  }
+
   const gitResult = await discoverGitCandidates(canonicalRoot);
   const mode: 'git' | 'walk' = gitResult ? 'git' : 'walk';
   const gitHead = gitResult ? gitResult.gitHead : null;
 
-  let index = repoCache.get(canonicalRoot);
-  if (index?.mode !== mode) {
-    index = createEmptyIndex(canonicalRoot, mode, gitHead);
-  } else {
-    index.gitHead = gitHead;
+  const index = cachedIndex?.mode === mode ? cachedIndex : createEmptyIndex(canonicalRoot, mode, gitHead);
+  index.gitHead = gitHead;
+  if (gitResult) {
+    index.gitRelToTop = gitResult.relToTop;
+    index.lastDirtyPaths = gitResult.dirtyPaths;
   }
   touchRepoCache(canonicalRoot, index);
 
@@ -2883,149 +3250,17 @@ async function buildProjectIndex(root: string): Promise<RepoIndex | null> {
   const dirCache = new Map<string, boolean>();
   let graphDirty = toRemove.length > 0;
 
-  for (const cand of cappedCandidates) {
-    const statResult = await safeStatRegularFile(canonicalRoot, cand.relPath, dirCache);
-    if (statResult.kind !== 'ok') {
-      if (index.files.has(cand.relPath)) {
-        removeFileFromIndex(index, cand.relPath);
-        delta.removed++;
+  for (let i = 0; i < cappedCandidates.length; i += INDEX_IO_BATCH_SIZE) {
+    const batch = cappedCandidates.slice(i, i + INDEX_IO_BATCH_SIZE);
+    const preparedBatch = await Promise.all(
+      batch.map(cand =>
+        prepareCandidateForIndex(canonicalRoot, cand.relPath, index.files.get(cand.relPath), dirCache, now, false),
+      ),
+    );
+    for (const prepared of preparedBatch) {
+      if (applyPreparedCandidate(index, prepared, delta)) {
         graphDirty = true;
       }
-      if (statResult.kind === 'symlink') {
-        delta.skippedSymlink++;
-      } else if (statResult.kind === 'oversize') {
-        delta.skippedOversize++;
-      } else if (statResult.kind === 'unreadable') {
-        delta.skippedUnreadable++;
-      }
-      continue;
-    }
-
-    const fp = toFingerprint(statResult.stat);
-    const existing = index.files.get(cand.relPath);
-    const isRecent = now - fp.mtimeMs < RECENT_STAT_WINDOW_MS || now - fp.ctimeMs < RECENT_STAT_WINDOW_MS;
-    if (existing && sameFingerprint(existing.fingerprint, fp) && !isRecent) {
-      delta.unchanged++;
-      continue;
-    }
-
-    const opened = await safeOpenRegularFile(canonicalRoot, cand.relPath, dirCache);
-    if (opened.kind !== 'ok') {
-      if (existing) {
-        removeFileFromIndex(index, cand.relPath);
-        delta.removed++;
-        graphDirty = true;
-      }
-      if (opened.kind === 'symlink') {
-        delta.skippedSymlink++;
-      } else if (opened.kind === 'oversize') {
-        delta.skippedOversize++;
-      } else if (opened.kind === 'unreadable') {
-        delta.skippedUnreadable++;
-      }
-      continue;
-    }
-
-    let content: string | null;
-    try {
-      content = await readSafeTextContent(opened.handle, opened.stat.size);
-    } catch {
-      content = null;
-      delta.skippedUnreadable++;
-    } finally {
-      await opened.handle.close();
-    }
-
-    if (content === null) {
-      if (existing) {
-        removeFileFromIndex(index, cand.relPath);
-        delta.removed++;
-        graphDirty = true;
-      }
-      delta.skippedBinary++;
-      continue;
-    }
-
-    if (PRIVATE_KEY_HEADER_RE.test(content)) {
-      if (existing) {
-        removeFileFromIndex(index, cand.relPath);
-        delta.removed++;
-        graphDirty = true;
-      }
-      delta.skippedSecret++;
-      continue;
-    }
-
-    const contentHash = createHash('sha256').update(content).digest('hex');
-    if (existing?.contentHash === contentHash) {
-      existing.fingerprint = toFingerprint(opened.stat);
-      delta.unchanged++;
-      continue;
-    }
-
-    const wasUpdate = existing !== undefined;
-    if (existing) {
-      removeFileFromIndex(index, cand.relPath);
-    }
-
-    const sanitized = redactSecrets(content);
-    const rawLines = sanitized.split(/\r?\n/);
-    const boundedLines: string[] = [];
-    let storedBytes = 0;
-    const remainingBudget = Math.max(0, MAX_INDEX_TOTAL_BYTES - index.storedBytes);
-    const keepLines = remainingBudget > 0;
-    if (keepLines) {
-      const maxLineCount = Math.min(rawLines.length, MAX_STORED_LINES_PER_FILE);
-      for (let i = 0; i < maxLineCount; i++) {
-        const line = rawLines[i] ?? '';
-        const safeLine = line.length > MAX_LINE_LENGTH ? line.slice(0, MAX_LINE_LENGTH) : line;
-        const bytes = Buffer.byteLength(safeLine, 'utf8') + 1;
-        if (storedBytes + bytes > remainingBudget) {
-          delta.truncated = true;
-          break;
-        }
-        boundedLines.push(safeLine);
-        storedBytes += bytes;
-      }
-    } else {
-      delta.truncated = true;
-    }
-
-    const { symbols, imports, refs } = extractSymbolsAndImports(cand.relPath, sanitized, rawLines);
-    const { terms, rawTerms, concepts, docLength } = buildFileTerms(cand.relPath, sanitized, symbols);
-    const pathTokens = splitIdentifierParts(cand.relPath);
-    const ext = path.posix.extname(cand.relPath).toLowerCase();
-    const embedding = buildEmbedding(terms, concepts, pathTokens, symbols);
-
-    const doc: IndexedFile = {
-      relPath: cand.relPath,
-      lowerPath: cand.relPath.toLowerCase(),
-      pathTokens,
-      isTest: isTestPath(cand.relPath),
-      isDoc: DOC_EXTENSIONS.has(ext),
-      isConfig: CONFIG_EXTENSIONS.has(ext),
-      fingerprint: toFingerprint(opened.stat),
-      contentHash,
-      lineCount: rawLines.length,
-      storedBytes,
-      lines: boundedLines.length > 0 ? boundedLines : null,
-      terms,
-      rawTerms,
-      concepts,
-      docLength,
-      embedding,
-      symbols,
-      refs,
-      rawImports: imports,
-      priority: computeFilePriority(cand.relPath, opened.stat.size),
-    };
-
-    addFileToIndex(index, doc);
-    graphDirty = true;
-    if (wasUpdate) {
-      delta.updated++;
-    } else {
-      delta.added++;
     }
   }
 
@@ -3476,6 +3711,86 @@ function appendBounded(buffer: string, addition: string, limit: number): { text:
   return { text: buffer, fit: false };
 }
 
+async function searchTruncatedGitFallback(
+  index: RepoIndex,
+  parsed: ParsedQuery,
+  limit: number,
+): Promise<ProjectSearchResult[]> {
+  if (!index.truncated || index.mode !== 'git' || limit <= 0) {
+    return [];
+  }
+  const needle = parsed.identifiers[0] ?? parsed.tokens.find(t => t.length >= 3);
+  if (!needle) {
+    return [];
+  }
+  const stdout = await runGit(index.canonicalRoot, [
+    'grep',
+    '-n',
+    '-I',
+    '-F',
+    '--no-color',
+    '--max-count',
+    '2',
+    '-e',
+    needle,
+    '--',
+    '.',
+  ]);
+  if (!stdout) {
+    return [];
+  }
+  const dirCache = new Map<string, boolean>();
+  const verifiedFiles = new Map<string, boolean>();
+  const out: ProjectSearchResult[] = [];
+  for (const rawLine of stdout.split('\n')) {
+    if (!rawLine || out.length >= limit) {
+      break;
+    }
+    const firstColon = rawLine.indexOf(':');
+    if (firstColon <= 0) {
+      continue;
+    }
+    const secondColon = rawLine.indexOf(':', firstColon + 1);
+    if (secondColon <= firstColon + 1) {
+      continue;
+    }
+    const relPath = normalizeRelPath(rawLine.slice(0, firstColon));
+    const lineNum = Number.parseInt(rawLine.slice(firstColon + 1, secondColon), 10);
+    if (!relPath || !Number.isFinite(lineNum) || lineNum <= 0) {
+      continue;
+    }
+    if (
+      index.files.has(relPath) ||
+      hasExcludedDirSegment(relPath) ||
+      isSecretPath(relPath) ||
+      isBinaryOrNoisyPath(relPath)
+    ) {
+      continue;
+    }
+    let ok = verifiedFiles.get(relPath);
+    if (ok === undefined) {
+      const checked = await safeStatRegularFile(index.canonicalRoot, relPath, dirCache);
+      ok = checked.kind === 'ok';
+      verifiedFiles.set(relPath, ok);
+    }
+    if (!ok) {
+      continue;
+    }
+    const lineText = redactSecrets(rawLine.slice(secondColon + 1));
+    if (PRIVATE_KEY_HEADER_RE.test(lineText)) {
+      continue;
+    }
+    const baseScore = isTestPath(relPath) && !parsed.wantsTests ? 1.8 : 2.6;
+    out.push({
+      path: relPath,
+      line: lineNum,
+      preview: formatPreview(lineText),
+      score: Number(baseScore.toFixed(4)),
+    });
+  }
+  return out;
+}
+
 export async function searchProject(root: string, query: string): Promise<ProjectSearchResult[]> {
   if (typeof query !== 'string' || query.trim().length === 0) {
     return [];
@@ -3512,6 +3827,11 @@ export async function searchProject(root: string, query: string): Promise<Projec
         score: lineScore,
       });
     }
+  }
+
+  if (index.truncated && results.length < MAX_SEARCH_RESULTS) {
+    const fallbackHits = await searchTruncatedGitFallback(index, parsed, MAX_SEARCH_RESULTS - results.length);
+    results.push(...fallbackHits);
   }
 
   results.sort((a, b) => b.score - a.score || a.path.localeCompare(b.path) || a.line - b.line);
