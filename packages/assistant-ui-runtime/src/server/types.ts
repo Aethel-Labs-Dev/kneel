@@ -1316,6 +1316,26 @@ export interface ListSessionEventsParams extends Pick<PageParams, 'pageToken'> {
  *
  * Read-only — create/update/delete stay on `AgentChatServer` / `AgentBuilderServer`.
  */
+export type SessionActionAuthorization = 'pending' | 'approved' | 'rejected' | 'expired' | 'not_required';
+
+export type SessionActionExecution = 'not_started' | 'dispatching' | 'unknown' | 'confirmed' | 'failed';
+
+export interface SessionActionRecord {
+  actionId: string;
+  sessionId: string;
+  turnId: string;
+  toolCallId: string;
+  serverName: string;
+  toolName: string;
+  argsDigest: string;
+  authorization: SessionActionAuthorization;
+  execution: SessionActionExecution;
+  evidence: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AgentSessionsServer<
   TSpec extends AgentSpec = AgentSpec,
   TDetail extends AgentDetail<TSpec> = AgentDetail<TSpec>,
@@ -1339,6 +1359,10 @@ export interface AgentSessionsServer<
    * nested `TurnEvent`s. Per-turn token metrics live on `turn.done.state.metrics`.
    */
   listSessionEvents(req: ListSessionEventsParams): Promise<ListResult<SessionEventItem>>;
+  /** List durable Kneel action authorization and execution records for a session. */
+  listSessionActions?(req: { sessionId: string }): Promise<SessionActionRecord[]>;
+  /** Reconcile an `unknown` durable action record against persisted turn events. */
+  checkSessionAction?(req: { sessionId: string; actionId: string }): Promise<SessionActionRecord>;
 }
 
 // ---------------------------------------------------------------------------

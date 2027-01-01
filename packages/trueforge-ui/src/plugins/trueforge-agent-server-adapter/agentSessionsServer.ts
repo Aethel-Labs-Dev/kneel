@@ -1,6 +1,6 @@
 import type { TrueForge, TrueForgeApi } from '@truefoundry/trueforge-sdk';
 import { readSessionIsCreateAgent } from '../../atoms/lib/sessionCreateAgent.js';
-import type { AgentSessionsServer, SessionListEntry } from '../../server/types.js';
+import type { AgentSessionsServer, SessionActionRecord, SessionListEntry } from '../../server/types.js';
 import { toListResult, toUiAgentSpec } from './chatServer.js';
 import {
   createTrueForgeClient,
@@ -44,10 +44,57 @@ function toSessionListEntry(session: TrueForgeApi.Session): HarnessSessionListEn
   };
 }
 
+function toUiActionRecord(raw: {
+  action_id: string;
+  session_id: string;
+  turn_id: string;
+  tool_call_id: string;
+  server_name: string;
+  tool_name: string;
+  args_digest: string;
+  authorization: SessionActionRecord['authorization'];
+  execution: SessionActionRecord['execution'];
+  evidence: string;
+  expires_at: string;
+  created_at: string;
+  updated_at: string;
+}): SessionActionRecord {
+  return {
+    actionId: raw.action_id,
+    sessionId: raw.session_id,
+    turnId: raw.turn_id,
+    toolCallId: raw.tool_call_id,
+    serverName: raw.server_name,
+    toolName: raw.tool_name,
+    argsDigest: raw.args_digest,
+    authorization: raw.authorization,
+    execution: raw.execution,
+    evidence: raw.evidence,
+    expiresAt: raw.expires_at,
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+  };
+}
+
 export function createHarnessAgentSessionsServer(
   options: CreateHarnessAgentSessionsServerOptions = {},
 ): AgentSessionsServer<HarnessAgentSpec> {
   const client = options.client ?? createTrueForgeClient(options);
+  const fetchFn = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const apiBase = resolveTrueForgeBaseUrl(options.baseUrl ?? '/').replace(/\/$/, '');
+
+  async function requestActionJson<T>(path: string, method: 'GET' | 'POST'): Promise<T> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (options.token !== undefined) {
+      headers['Authorization'] = `Bearer ${options.token}`;
+    }
+    const response = await fetchFn(`${apiBase}${path}`, { method, headers });
+    if (!response.ok) {
+      throw new Error(`Action request failed (${response.status})`);
+    }
+    const body = (await response.json()) as { data: T };
+    return body.data;
+  }
 
   return {
     async getAgent({ agentId }) {
@@ -89,6 +136,20 @@ export function createHarnessAgentSessionsServer(
         ...(pageToken === undefined ? {} : { pageToken }),
       });
       return toListResult(page, toUiEventItem);
+    },
+    async listSessionActions({ sessionId }) {
+      const rows = await requestActionJson<Parameters<typeof toUiActionRecord>[0][]>(
+        `/api/v1/sessions/${encodeURIComponent(sessionId)}/actions`,
+        'GET',
+      );
+      return rows.map(toUiActionRecord);
+    },
+    async checkSessionAction({ sessionId, actionId }) {
+      const row = await requestActionJson<Parameters<typeof toUiActionRecord>[0]>(
+        `/api/v1/sessions/${encodeURIComponent(sessionId)}/actions/${encodeURIComponent(actionId)}/check`,
+        'POST',
+      );
+      return toUiActionRecord(row);
     },
   };
 }

@@ -35,6 +35,7 @@ import type {
   IArtifactsProvider,
   IChannelAdapter,
   ILLM,
+  IToolSet,
   IWebSearchProvider,
   LLMRequestOptions,
   McpConnection,
@@ -46,6 +47,7 @@ import {
   existingSandboxIdForProvider,
   extractErrorLogFields,
   getOperationMetrics,
+  isAuthRequired,
   McpConnectionError,
   newEventId,
   PromiseTimeoutError,
@@ -91,6 +93,7 @@ import type { ITeamStore } from '../db/teamStore';
 import { withTurnTags, type TurnMetadata } from '../db/turnMetadata';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import { createTlsFetch, normalizeTlsUrl } from '../http/tls';
+import type { KneelActionJournal } from '../kneel/actionJournal';
 import { kneelOutputCapability } from '../kneel/outputCapability';
 import { currentLogContext, runWithLogContext, updateLogContext } from '../logger';
 import { TRUEFORGE_SESSION_HEADER, X_TFG_TRUEFORGE_MCP } from '../mcp/server/trueforge/headers';
@@ -255,6 +258,7 @@ export interface TurnsRouterDeps<TTransaction = never> {
   resolveObjectStore?: ResolveObjectStore | undefined;
   /** Caller teams for artifact grants; omitted where turns never push artifacts. */
   teamStore?: ITeamStore | undefined;
+  actionJournal?: KneelActionJournal | undefined;
 }
 
 /**
@@ -264,6 +268,7 @@ export interface TurnsRouterDeps<TTransaction = never> {
  */
 export type BeginTurnExecutionDeps<TTransaction> = Pick<
   TurnsRouterDeps<TTransaction>,
+  | 'actionJournal'
   | 'activeTurns'
   | 'artifactStore'
   | 'channelStore'
@@ -371,6 +376,7 @@ async function executionDepsForCaller<TTransaction>(input: {
   const stores = await input.deps.resolveTurnExecutionStores(input);
   return {
     accessControlStore: input.deps.accessControlStore,
+    actionJournal: input.deps.actionJournal,
     activeTurns: input.deps.activeTurns,
     artifactStore: input.deps.artifactStore,
     authorizer: input.deps.authorizer,
@@ -452,6 +458,8 @@ function createTurnResolver(deps: {
   /** `push_artifact` provider; undefined when artifacts are off for the tenant. */
   artifactsProvider: IArtifactsProvider | undefined;
   channelAdapter: IChannelAdapter | undefined;
+  actionJournal?: KneelActionJournal | undefined;
+  turnId: string;
 }): TurnResourceResolver {
   const {
     mcpServerStore,
@@ -472,11 +480,13 @@ function createTurnResolver(deps: {
     trueforgeMcp,
     artifactsProvider,
     channelAdapter,
+    actionJournal,
+    turnId,
   } = deps;
   const tenant_id = session.tenant_id;
   const sessionId = session.session_id;
 
-  return new TurnResourceResolver({
+  const resolverDeps: ConstructorParameters<typeof TurnResourceResolver>[0] = {
     modelRouting,
     llm: async name => {
       const resolved = await getModelDetails({
@@ -588,7 +598,139 @@ function createTurnResolver(deps: {
       ...(memoryCapability === undefined ? [] : [memoryCapability]),
       ...(channelAdapter === undefined ? [kneelOutputCapability] : []),
     ],
-  });
+  };
+
+  if (actionJournal === undefined) {
+    return new TurnResourceResolver(resolverDeps);
+  }
+
+  return new (class KneelTurnResourceResolver extends TurnResourceResolver {
+    override async resolveAgentDefinition(
+      input: Parameters<TurnResourceResolver['resolveAgentDefinition']>[0],
+    ): ReturnType<TurnResourceResolver['resolveAgentDefinition']> {
+      const resolved = await super.resolveAgentDefinition(input);
+      const wrapToolSet = (inner: IToolSet): IToolSet => ({
+        get name() {
+          return inner.name;
+        },
+        get id() {
+          return inner.id;
+        },
+        get description() {
+          return inner.description;
+        },
+        get serverClass() {
+          return inner.serverClass;
+        },
+        get preload() {
+          return inner.preload;
+        },
+        get hasPreloadedTools() {
+          return inner.hasPreloadedTools;
+        },
+        get supportsApprovals() {
+          return inner.supportsApprovals;
+        },
+        listTools: () => inner.listTools(),
+        toolCallInfo: (params, resolveUnderlying) => inner.toolCallInfo(params, resolveUnderlying),
+        identifyToolCall: params => inner.identifyToolCall(params),
+        setApprovalPolicy: (toolName, policy) => {
+          inner.setApprovalPolicy(toolName, policy);
+        },
+        getApprovalPolicies: () => inner.getApprovalPolicies(),
+        hasApplicableApprovalPolicy: toolName => inner.hasApplicableApprovalPolicy(toolName),
+        getAllowedToolNamesForSandbox: () => inner.getAllowedToolNamesForSandbox?.(),
+        callTool: async (params, context) => {
+          const toolCallId = context?.toolCallId;
+          if (toolCallId === undefined) {
+            return inner.callTool(params, context);
+          }
+          const info = await inner.toolCallInfo(params);
+          const decision = context?.approvalDecision;
+          if (decision === undefined && info.is_approval_required) {
+            actionJournal.proposePending({
+              sessionId,
+              turnId,
+              toolCallId,
+              operator: userRef,
+              serverName: info.mcp_server_name,
+              toolName: info.original_tool_name,
+              args: params.arguments ?? {},
+            });
+            return inner.callTool(params, context);
+          }
+          if (decision?.status === 'deny') {
+            return inner.callTool(params, context);
+          }
+          actionJournal.claimBeforeDispatch({
+            sessionId,
+            turnId,
+            toolCallId,
+            operator: userRef,
+            serverName: info.mcp_server_name,
+            toolName: info.original_tool_name,
+            args: params.arguments ?? {},
+            requireApproval: info.is_approval_required === true,
+          });
+          try {
+            const response = await inner.callTool(params, context);
+            if (isAuthRequired(response)) {
+              actionJournal.releaseUnstartedAuthChallenge(sessionId, toolCallId);
+            } else if ('approvalRequired' in response) {
+              actionJournal.releaseUnstartedAuthChallenge(sessionId, toolCallId);
+              actionJournal.proposePending({
+                sessionId,
+                turnId,
+                toolCallId,
+                operator: userRef,
+                serverName: info.mcp_server_name,
+                toolName: info.original_tool_name,
+                args: params.arguments ?? {},
+              });
+            } else if ('result' in response) {
+              actionJournal.completeDispatch({
+                sessionId,
+                toolCallId,
+                outcome: response.result.isError === true ? 'failed' : 'confirmed',
+                evidence:
+                  response.result.isError === true
+                    ? 'Tool returned an error response'
+                    : 'Matched tool execution receipt',
+              });
+            } else {
+              actionJournal.completeDispatch({
+                sessionId,
+                toolCallId,
+                outcome: 'unknown',
+                evidence: 'Tool returned non-terminal response. Check the action record.',
+              });
+            }
+            return response;
+          } catch (error) {
+            actionJournal.completeDispatch({
+              sessionId,
+              toolCallId,
+              outcome: 'unknown',
+              evidence:
+                error instanceof Error
+                  ? `Execution interrupted (${error.message}). Check action record before retrying.`
+                  : 'Execution interrupted. Check action record before retrying.',
+            });
+            throw error;
+          }
+        },
+      });
+      return {
+        ...resolved,
+        definition: {
+          ...resolved.definition,
+          ...(resolved.definition.toolSets === undefined
+            ? {}
+            : { toolSets: resolved.definition.toolSets.map(wrapToolSet) }),
+        },
+      };
+    }
+  })(resolverDeps);
 }
 
 /** Grapheme segmentation for title truncation (locale-independent per UAX #29). */
@@ -892,6 +1034,8 @@ async function prepareTurnExecution<TTransaction>(input: {
     trueforgeMcp,
     artifactsProvider,
     channelAdapter,
+    actionJournal: input.deps.actionJournal,
+    turnId: input.turnId,
   });
   let executionTimer: NodeJS.Timeout | undefined;
   const executionTimeout: TurnExecutionTimeout = {
@@ -1382,6 +1526,8 @@ async function applyTurnEvents<TTransaction>(input: {
   sessionStore: Pick<ISessionStore<TTransaction>, 'insertTurnInboundEvents'>;
   sessionId: string;
   turnId: string;
+  operator?: string | undefined;
+  actionJournal?: KneelActionJournal | undefined;
 }): Promise<SendEventsResult> {
   try {
     for await (const batch of input.handle.send(input.events)) {
@@ -1400,6 +1546,20 @@ async function applyTurnEvents<TTransaction>(input: {
       return { type: 'conflict', message: error.message };
     }
     throw error;
+  }
+  if (input.actionJournal !== undefined && input.operator !== undefined) {
+    for (const event of input.events) {
+      if (event.type === EventType.USER_TOOL_APPROVAL) {
+        input.actionJournal.decide({
+          sessionId: input.sessionId,
+          turnId: input.turnId,
+          toolCallId: event.tool_call_id,
+          operator: input.operator,
+          decision: event.approval.status === 'deny' ? 'rejected' : 'approved',
+          reason: event.approval.status === 'deny' ? event.approval.reason : undefined,
+        });
+      }
+    }
   }
   return { type: 'applied', events: input.events };
 }
@@ -1460,6 +1620,8 @@ async function rebuildOptionallyAndRun<TTransaction>(input: {
             sessionStore: input.sessionStore,
             sessionId,
             turnId,
+            operator: input.requestContext.subject.id,
+            actionJournal: input.deps.actionJournal,
           });
           input.deps.logger.info('Owned turn send finished', { action, status, reason: 'run', result: applied.type });
           return applied;
@@ -1519,6 +1681,8 @@ async function rebuildOptionallyAndRun<TTransaction>(input: {
             sessionStore: input.sessionStore,
             sessionId,
             turnId,
+            operator: input.requestContext.subject.id,
+            actionJournal: input.deps.actionJournal,
           });
           input.deps.logger.info('Owned turn send finished', {
             action,

@@ -5,6 +5,7 @@
  * Handlers are registered in apis/sessions.ts.
  */
 import { createRoute, z } from '@hono/zod-openapi';
+import { KneelActionRecordSchema } from '../kneel/actionJournal';
 import { ListSessionArtifactsResponseSchema } from '../schemas/artifact';
 import { RequestErrorResponseSchema } from '../schemas/errors';
 import { ListSessionEventsRequestQuerySchema, ListSessionEventsResponseSchema } from '../schemas/events';
@@ -386,6 +387,72 @@ export const updateSessionGrantsRoute = createRoute({
     422: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'A subject to grant is unknown or is the session creator, or a subject is both granted and revoked.',
+    },
+  },
+});
+
+export const SessionActionIdParamsSchema = SessionIdParamsSchema.extend({
+  action_id: z.string().min(1).describe('Durable action identifier.'),
+});
+
+export const ListSessionActionsResponseSchema = z
+  .object({
+    data: z.array(KneelActionRecordSchema),
+  })
+  .openapi('ListSessionActionsResponse');
+
+export const CheckSessionActionResponseSchema = z
+  .object({
+    data: KneelActionRecordSchema,
+  })
+  .openapi('CheckSessionActionResponse');
+
+export const listSessionActionsRoute = createRoute({
+  method: 'get',
+  path: '/{session_id}/actions',
+  tags: [OpenApiTag.AGENT_SESSIONS],
+  summary: 'List durable action records for a session',
+  description: 'List Kneel durable action authorization and execution records for a session.',
+  request: {
+    params: SessionIdParamsSchema,
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: ListSessionActionsResponseSchema } },
+      description: 'Session action records.',
+    },
+    403: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Caller cannot read this session.',
+    },
+    404: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Session not found.',
+    },
+  },
+});
+
+export const checkSessionActionRoute = createRoute({
+  method: 'post',
+  path: '/{session_id}/actions/{action_id}/check',
+  tags: [OpenApiTag.AGENT_SESSIONS],
+  summary: 'Reconcile an unknown durable action record',
+  description: 'Inspect persisted turn events to resolve an unknown action record without re-dispatching.',
+  request: {
+    params: SessionActionIdParamsSchema,
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: CheckSessionActionResponseSchema } },
+      description: 'Reconciled action record.',
+    },
+    403: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Only the session creator can reconcile actions.',
+    },
+    404: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Session or action not found.',
     },
   },
 });

@@ -4,6 +4,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TimelineInspectorContainer } from '@/containers/TimelineInspectorContainer.js';
+import { ServerProvider } from '@/server/ServerContext.js';
+import type { SessionActionRecord } from '@/server/types.js';
+import { createMockAgentSessionsServer, createMockAgentUIServer } from '../server/mockServer.js';
 import { RuntimeHarness } from './RuntimeHarness.js';
 
 const { respond, pendingApprovals, resumeUnavailable } = vi.hoisted(() => ({
@@ -129,5 +132,54 @@ describe('Timeline inspector', () => {
     expect(
       within(dialog).getByText('No recovery checkpoints or stopped responses in the loaded conversation.'),
     ).toBeInTheDocument();
+  });
+
+  it('lists durable action records and reconciles unknown actions without re-dispatching', async () => {
+    const unknownAction: SessionActionRecord = {
+      actionId: 'act-1',
+      sessionId: 'session-1',
+      turnId: 'turn-1',
+      toolCallId: 'edit-2',
+      serverName: 'workspace',
+      toolName: 'edit_file',
+      argsDigest: 'abcdef1234567890',
+      authorization: 'approved',
+      execution: 'unknown',
+      evidence: 'Interrupted dispatch during server restart. Check the action record before retrying.',
+      expiresAt: '2026-12-31T10:15:00.000Z',
+      createdAt: '2026-12-31T10:00:00.000Z',
+      updatedAt: '2026-12-31T10:01:00.000Z',
+    };
+    const listSessionActions = vi.fn(async () => [unknownAction]);
+    const checkSessionAction = vi.fn(async () => ({
+      ...unknownAction,
+      execution: 'confirmed' as const,
+      evidence: 'Matched persisted tool response receipt',
+    }));
+    const server = createMockAgentUIServer({
+      sessions: {
+        ...createMockAgentSessionsServer(),
+        listSessionActions,
+        checkSessionAction,
+      },
+    });
+
+    render(
+      <ServerProvider server={server}>
+        <RuntimeHarness messages={messages}>
+          <TimelineInspectorContainer onNavigate={vi.fn()} sessionId="session-1" />
+        </RuntimeHarness>
+      </ServerProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Approvals & recovery/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Approvals & recovery' });
+    expect(await within(dialog).findByText('Outcome unknown')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Interrupted dispatch during server restart/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check action record' }));
+    await waitFor(() => expect(checkSessionAction).toHaveBeenCalledWith({ sessionId: 'session-1', actionId: 'act-1' }));
+    expect(await within(dialog).findByText('Confirmed')).toBeInTheDocument();
+    expect(within(dialog).getByText('Matched persisted tool response receipt')).toBeInTheDocument();
   });
 });

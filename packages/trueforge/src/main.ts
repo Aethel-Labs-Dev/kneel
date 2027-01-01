@@ -138,6 +138,7 @@ import { mountFrontend } from './frontend';
 import type { HttpMetrics } from './http/prometheus';
 import { createHttpMetrics, setMetricsScrapeAppendix } from './http/prometheus';
 import { serverTlsServeOptions } from './http/tls';
+import { KneelActionJournal } from './kneel/actionJournal';
 import { createServerLogger, shouldColorize } from './logger';
 import type { IOAuthTokenStore } from './mcp/auth/types';
 import { MemoryProviderCache, type TenantMemoryDeps } from './memory/providers';
@@ -620,7 +621,16 @@ async function createDistributedPersistence(options: {
 }
 
 /** Keeps `TTransaction` concrete when wiring a single persistence topology into the app. */
-async function createServerRuntime<TTransaction>(persistence: ServerPersistence<TTransaction>, logger: Logger) {
+async function createServerRuntime<TTransaction>(
+  persistence: ServerPersistence<TTransaction>,
+  logger: Logger,
+  sqlitePath?: string,
+) {
+  const actionJournal = new KneelActionJournal(sqlitePath ?? ':memory:');
+  const interrupted = actionJournal.reconcileOnStartup();
+  if (interrupted > 0) {
+    logger.warn('Reconciled interrupted Kneel action dispatches on startup', { count: interrupted });
+  }
   const {
     accessControlStore,
     agentStore,
@@ -782,9 +792,20 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     configurationStore,
     withTransaction,
     httpMetrics: serverHttpMetrics,
+    actionJournal,
   });
 
-  return { activeTurns, app, controller, destroyDb, redis, requestReplyRouter };
+  return {
+    activeTurns,
+    app,
+    controller,
+    destroyDb: async () => {
+      actionJournal.close();
+      await destroyDb();
+    },
+    redis,
+    requestReplyRouter,
+  };
 }
 
 try {
@@ -832,6 +853,7 @@ try {
     ? await createServerRuntime(
         await createStandalonePersistence({ sqlitePath: configuration.SQLITE_PATH, logger }),
         logger,
+        configuration.SQLITE_PATH,
       )
     : await createServerRuntime(await createDistributedPersistence({ configuration, logger }), logger);
 

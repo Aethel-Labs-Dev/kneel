@@ -73,6 +73,7 @@ import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import type { HttpMetrics } from './http/prometheus';
 import { createServerTimingMiddleware } from './http/serverTiming';
 import { createClientCertificateMiddleware } from './http/tls';
+import type { KneelActionJournal } from './kneel/actionJournal';
 import { runWithLogContext, updateLogContext, type LogContext } from './logger';
 import type { IOAuthTokenStore } from './mcp/auth/types';
 import { mcpToolsFromOpenApi } from './mcp/server/trueforge/openApiTools';
@@ -383,6 +384,7 @@ export interface ServerDeps<TTransaction> {
   withTransaction: WithTransaction<TTransaction>;
   /** Shared scrape target. HTTP middleware and `GET /metrics` use this registry. */
   httpMetrics: HttpMetrics;
+  actionJournal?: KneelActionJournal | undefined;
 }
 
 export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
@@ -772,6 +774,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       sessionStore: deps.sessionStore,
       channelStore: deps.channelStore,
       teamStore: deps.teamStore,
+      actionJournal: deps.actionJournal,
     }),
   );
   app.route('/api/v1/sessions', turnsRouter);
@@ -801,6 +804,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         configurationStore: deps.configurationStore,
         resolveModelRouting: deps.resolveModelRouting,
         withTransaction: deps.withTransaction,
+        actionJournal: deps.actionJournal,
       }),
       authMiddleware,
     ),

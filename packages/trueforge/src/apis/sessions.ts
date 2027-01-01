@@ -45,13 +45,16 @@ import type { ISkillStore } from '../db/skillStore';
 import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
+import { KneelActionError, type KneelActionJournal } from '../kneel/actionJournal';
 import { updateLogContext } from '../logger';
 import {
   cancelSessionRoute,
+  checkSessionActionRoute,
   createSessionRoute,
   deleteSessionRoute,
   getOrCreateSessionByExternalIdRoute,
   getSessionRoute,
+  listSessionActionsRoute,
   listSessionArtifactsRoute,
   listSessionEventsRoute,
   listSessionGrantsRoute,
@@ -141,6 +144,7 @@ export interface SessionsRouterDeps<TTransaction = never> {
   configurationStore: IConfigurationStore;
   resolveModelRouting: ResolveModelRouting;
   withTransaction: WithTransaction<TTransaction>;
+  actionJournal?: KneelActionJournal | undefined;
 }
 
 /**
@@ -853,6 +857,53 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
     return c.json({ data: records.map(toWireSessionGrant) }, 200);
   };
 
+  const listSessionActionsHandler: RouteHandler<typeof listSessionActionsRoute> = async c => {
+    const { session_id: sessionId } = c.req.valid('param');
+    const requestContext = deps.resolveRequestContext(c);
+    const session = await deps.sessions.get({
+      tenant_id: requestContext.tenant_id,
+      session_id: sessionId,
+    });
+    if (!session) {
+      return c.json({ error: { message: `Session not found: ${sessionId}` } }, 404);
+    }
+    const allowed = await canReadSession({
+      session_id: sessionId,
+      accessControlStore: deps.accessControlStore,
+      store: deps.resolveAgentStore(c),
+      context: requestContext,
+      authorizer: deps.authorizer,
+      agent_id: session.record.agent.type === 'reference' ? session.record.agent.id : undefined,
+      created_by_subject_id: session.record.created_by_subject.subject_id,
+    });
+    if (!allowed) {
+      return c.json({ error: { message: FORBIDDEN_SESSION_ACCESS } }, 403);
+    }
+    const data = deps.actionJournal?.listForSession(sessionId) ?? [];
+    return c.json({ data }, 200);
+  };
+
+  const checkSessionActionHandler: RouteHandler<typeof checkSessionActionRoute> = async c => {
+    const { session_id: sessionId, action_id: actionId } = c.req.valid('param');
+    await requireOwnedSession(deps, { c, session_id: sessionId });
+    if (deps.actionJournal === undefined) {
+      return c.json({ error: { message: `Action journal is not enabled` } }, 404);
+    }
+    try {
+      const data = await deps.actionJournal.checkAction({
+        sessionId,
+        actionId,
+        sessionStore: deps.sessionStore,
+      });
+      return c.json({ data }, 200);
+    } catch (error) {
+      if (error instanceof KneelActionError && error.status === 404) {
+        return c.json({ error: { message: error.message } }, 404);
+      }
+      throw error;
+    }
+  };
+
   const router = new OpenAPIHono();
   router.openapi(createSessionRoute, createSessionHandler);
   router.openapi(getSessionRoute, getSessionHandler);
@@ -861,6 +912,8 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
   router.openapi(listSessionsRoute, listSessionsHandler);
   router.openapi(cancelSessionRoute, cancelSessionHandler);
   router.openapi(listSessionEventsRoute, listSessionEventsHandler);
+  router.openapi(listSessionActionsRoute, listSessionActionsHandler);
+  router.openapi(checkSessionActionRoute, checkSessionActionHandler);
   router.openapi(listSessionArtifactsRoute, listSessionArtifactsHandler);
   router.openapi(listSessionGrantsRoute, listSessionGrantsHandler);
   router.openapi(updateSessionGrantsRoute, updateSessionGrantsHandler);
