@@ -122,7 +122,7 @@ export const appTheme: ThemeConfig = {
     primaryButtonBg: 'var(--kn-accent)',
     primaryButtonHover: 'var(--kn-hover)',
     primaryButtonText: 'var(--kn-on-accent)',
-    focusRing: 'var(--kn-accent)',
+    focusRing: 'var(--kn-ring)',
     composerRadius: '1rem',
   },
 };

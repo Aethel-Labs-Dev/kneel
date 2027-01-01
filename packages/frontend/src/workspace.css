@@ -1,29 +1,31 @@
 .kneel {
-  --kn-surface: #fcfdfc;
-  --kn-rail: #f3f5f4;
-  --kn-panel: #fff;
-  --kn-line: #dfe5e1;
-  --kn-outline: #c6cfca;
-  --kn-muted: #e6ece8;
-  --kn-ink: #192420;
-  --kn-secondary: #52645c;
-  --kn-accent: #12604f;
-  --kn-hover: #094638;
-  --kn-on-accent: white;
+  --kn-surface: #fafafa;
+  --kn-rail: #f4f4f5;
+  --kn-panel: #ffffff;
+  --kn-line: #e4e4e7;
+  --kn-outline: #d4d4d8;
+  --kn-muted: #e4e4e7;
+  --kn-ink: #18181b;
+  --kn-secondary: #52525b;
+  --kn-accent: #27272a;
+  --kn-hover: #18181b;
+  --kn-ring: #52525b;
+  --kn-on-accent: #fafafa;
 }
 
 .kneel[data-theme='dark'] {
-  --kn-surface: #141716;
-  --kn-rail: #101312;
-  --kn-panel: #1b1f1d;
-  --kn-line: #2c3330;
-  --kn-outline: #3a433f;
-  --kn-muted: #232926;
-  --kn-ink: #edf2ef;
-  --kn-secondary: #9aa8a1;
-  --kn-accent: #8bdbbd;
-  --kn-hover: #a8e9d0;
-  --kn-on-accent: #122c23;
+  --kn-surface: #0f0f11;
+  --kn-rail: #141417;
+  --kn-panel: #18181b;
+  --kn-line: #27272a;
+  --kn-outline: #3f3f46;
+  --kn-muted: #232328;
+  --kn-ink: #f4f4f5;
+  --kn-secondary: #a1a1aa;
+  --kn-accent: #e4e4e7;
+  --kn-hover: #ffffff;
+  --kn-ring: #71717a;
+  --kn-on-accent: #09090b;
 }
 
 .kneel [data-slot='aui_app-rail'] {
@@ -151,8 +153,8 @@
 }
 
 .kneel [data-slot='aui_composer-shell']:focus-within {
-  border-color: var(--kn-accent);
-  box-shadow: 0 0 0 1px var(--kn-accent);
+  border-color: var(--kn-ring);
+  box-shadow: 0 0 0 1px var(--kn-ring);
 }
 
 .kneel [data-slot='aui_composer-input']:focus-visible {
@@ -348,7 +350,7 @@
   height: 0.4375rem;
   margin-top: 0.375rem;
   border-radius: 999px;
-  background: #e07a3d;
+  background: var(--kn-accent);
 }
 
 .kneel-runtime-empty {
