@@ -2,6 +2,9 @@
   "name": "kneel-workspace",
   "private": true,
   "scripts": {
+    "test:projects": "node --test desktop/*.test.mjs benchmark-project/harness.test.mjs",
+    "smoke:projects": "electron desktop/projectSmoke.mjs --built-index",
+    "eval:projects": "node benchmark-project/run.mjs run",
     "demo": "pnpm --dir trueforge --filter @truefoundry/trueforge demo:kneel",
     "test:kneel": "pnpm --dir trueforge --filter @truefoundry/trueforge test:kneel-recovery && pnpm --dir trueforge --filter @truefoundry/trueforge test:kneel-consent && pnpm --dir trueforge --filter @truefoundry/trueforge test:kneel-provider-connection && pnpm --dir trueforge --filter @truefoundry/trueforge test:kneel-builder-instructions",
     "stage": "node integrate.mjs --stage",

@@ -1,8 +1,9 @@
-import { app, BrowserWindow, nativeImage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installProjectBridge } from './projectBridge.mjs';
 import { shouldReuseMainWindow } from './windowPolicy.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -119,7 +120,7 @@ function isAppUrl(url) {
   }
 }
 
-function createWindow(uiUrl) {
+async function createWindow(uiUrl) {
   const icon = existsSync(ICON_PATH) ? nativeImage.createFromPath(ICON_PATH) : undefined;
   const window = new BrowserWindow({
     width: 1360,
@@ -132,7 +133,7 @@ function createWindow(uiUrl) {
     show: false,
     icon,
     webPreferences: {
-      preload: path.join(ROOT, 'desktop', 'preload.mjs'),
+      preload: path.join(ROOT, 'desktop', 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -173,6 +174,10 @@ function createWindow(uiUrl) {
     window.show();
   });
 
+  await installProjectBridge({
+    window, uiUrl, userData: app.getPath('userData'), ipcMain, dialog,
+    index: () => import('../trueforge/packages/trueforge/dist/kneel/projectIndex.js'),
+  });
   void window.loadURL(uiUrl);
   return window;
 }
@@ -219,7 +224,7 @@ if (!gotLock) {
     try {
       const uiUrl = await ensureRuntime();
       log(`loading ${uiUrl}`);
-      createWindow(uiUrl);
+      await createWindow(uiUrl);
       loading.close();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Kneel failed to start.';
