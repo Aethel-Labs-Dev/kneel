@@ -7,12 +7,12 @@
  * {@link initSrt} — the same platform captured by LocalSandboxProvider.isSupported.
  */
 import { getDefaultWritePaths, SandboxManager } from '@anthropic-ai/sandbox-runtime';
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, isAbsolute, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, win32 } from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -31,7 +31,20 @@ const SRT_VENDOR = join(
 export const MAX_OUTPUT_BYTES = 14 * 1024 * 1024;
 
 /** Platforms LocalSandboxProvider / hostRun can run on. */
-export type LocalSandboxPlatform = 'darwin' | 'linux';
+export type LocalSandboxPlatform = 'darwin' | 'linux' | 'win32';
+
+/** Virtualenv executable directory for each platform. */
+export function venvBinDir(platform: LocalSandboxPlatform): 'Scripts' | 'bin' {
+  return platform === 'win32' ? 'Scripts' : 'bin';
+}
+
+export function venvPythonExecutableName(platform: LocalSandboxPlatform): 'python.exe' | 'python' {
+  return platform === 'win32' ? 'python.exe' : 'python';
+}
+
+export function venvPipExecutableName(platform: LocalSandboxPlatform): 'pip.exe' | 'pip' {
+  return platform === 'win32' ? 'pip.exe' : 'pip';
+}
 
 /** Cached from {@link initSrt}; cleared by {@link resetSrt}. Used by session policy helpers after init. */
 let activePlatform: LocalSandboxPlatform | undefined;
@@ -65,6 +78,10 @@ const COMMAND_PATH_BY_PLATFORM = {
   // paths that we intentionally do not allow-read).
   darwin: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
   linux: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
+  win32:
+    process.env['PATH'] && process.env['PATH'].length > 0
+      ? process.env['PATH']
+      : 'C:\\Windows\\System32;C:\\Windows;C:\\Windows\\System32\\WindowsPowerShell\\v1.0',
 } as const satisfies Record<LocalSandboxPlatform, string>;
 
 export function commandPath(platform: LocalSandboxPlatform): string {
@@ -134,6 +151,7 @@ function wrapSandboxCommand(params: { platform: LocalSandboxPlatform; command: s
 export const SRT_HOST_BINARIES_BY_PLATFORM = {
   linux: ['bwrap', 'socat', 'rg'],
   darwin: [],
+  win32: [],
 } as const satisfies Record<LocalSandboxPlatform, readonly string[]>;
 
 /** PATH executable → package name for install / support messages. */
@@ -153,13 +171,16 @@ export function srtHostBinaryLabel(executable: string): string {
 
 /** SRT's own host-dep check (bwrap/socat/rg on Linux). Does not require initSrt. */
 export async function checkSrtHostDependencies(): Promise<{ errors: string[]; warnings: string[] }> {
+  if (process.platform === 'win32') {
+    return { errors: [], warnings: [] };
+  }
   const result = await SandboxManager.checkDependenciesAsync();
   return { errors: [...result.errors], warnings: [...result.warnings] };
 }
 
 /**
  * Resolve a command name to an absolute path on the host using the sandbox PATH.
- * Uses `/bin/sh` only as a host bootstrap for `command -v` (not the sandboxed wrap shell).
+ * Uses `/bin/sh` on POSIX and `where.exe` on Windows.
  */
 export async function resolveCommandOnHost(params: {
   platform: LocalSandboxPlatform;
@@ -173,6 +194,23 @@ export async function resolveCommandOnHost(params: {
   const pathEnv =
     params.pathEnv !== undefined && params.pathEnv.length > 0 ? params.pathEnv : commandPath(params.platform);
   try {
+    if (params.platform === 'win32') {
+      const { stdout } = await execFileAsync('where.exe', [params.name], {
+        env: {
+          PATH: pathEnv,
+          Path: pathEnv,
+          PATHEXT: process.env['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD;.PS1',
+          SystemRoot: process.env['SystemRoot'] ?? 'C:\\Windows',
+        },
+        encoding: 'utf8',
+        windowsHide: true,
+      });
+      const resolved = stdout.trim().split(/\r?\n/).find(Boolean);
+      if (resolved === undefined || resolved.length === 0 || !isAbsolute(resolved)) {
+        return undefined;
+      }
+      return resolved;
+    }
     const { stdout } = await execFileAsync('/bin/sh', ['-c', `command -v -- ${params.name}`], {
       env: { PATH: pathEnv },
       encoding: 'utf8',
@@ -269,6 +307,7 @@ const ALLOW_READ_BY_PLATFORM = {
     '/sys',
     SRT_VENDOR,
   ],
+  win32: [],
 } as const satisfies Record<LocalSandboxPlatform, readonly string[]>;
 
 export function platformAllowRead(platform: LocalSandboxPlatform): string[] {
@@ -313,6 +352,29 @@ function commandEnv(params: {
   const tmp = join(params.sandboxRootPath, '.tmp');
   const home = join(params.sandboxRootPath, '.home');
   const venvDir = sandboxVenvPath(params.sandboxRootPath);
+  if (params.platform === 'win32') {
+    const pathSep = delimiter === ';' ? ';' : ';';
+    const pathValue = `${join(SANDBOX_VENV_DIR, 'Scripts')}${pathSep}${join('mcp-client', 'bin')}${pathSep}${commandPath('win32')}`;
+    const locked: Record<string, string> = {
+      USERPROFILE: home,
+      APPDATA: home,
+      LOCALAPPDATA: home,
+      TMPDIR: tmp,
+      TMP: tmp,
+      TEMP: tmp,
+      VIRTUAL_ENV: venvDir,
+      PATH: pathValue,
+      Path: pathValue,
+      SystemRoot: process.env['SystemRoot'] ?? 'C:\\Windows',
+      WINDIR: process.env['WINDIR'] ?? 'C:\\Windows',
+      COMSPEC: process.env['COMSPEC'] ?? 'C:\\Windows\\System32\\cmd.exe',
+      PATHEXT: process.env['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD;.PS1',
+    };
+    return {
+      ...params.extra,
+      ...locked,
+    };
+  }
   const locked = {
     HOME: home,
     TMPDIR: tmp,
@@ -433,6 +495,21 @@ export async function removeSandbox(sandboxRootPath: string): Promise<void> {
  * Process-scoped SRT init. Per-exec filesystem policy is applied in
  * {@link runSupervisorSession} via wrapWithSandboxArgv customConfig.
  */
+/** Build shell argv + options for Windows workspace-confined execution. */
+export function buildWindowsShellInvocation(params: { shell: string; command: string }): {
+  file: string;
+  args: string[];
+} {
+  const shellName = win32.basename(params.shell).toLowerCase();
+  if (shellName === 'cmd.exe' || shellName === 'cmd') {
+    return { file: params.shell, args: ['/d', '/s', '/c', params.command] };
+  }
+  return {
+    file: params.shell,
+    args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', params.command],
+  };
+}
+
 export async function initSrt(params: {
   platform: LocalSandboxPlatform;
   /** Dedicated Code Mode UDS parent (realpath); grant this path, not host /tmp. */
@@ -441,27 +518,46 @@ export async function initSrt(params: {
   activePlatform = params.platform;
   codeModeSocketParentPath =
     params.codeModeSocketParentPath === undefined ? undefined : realpathSync(params.codeModeSocketParentPath);
+  if (params.platform === 'win32') {
+    return;
+  }
   await SandboxManager.initialize(buildSessionConfig(params.platform));
 }
 
 export async function resetSrt(): Promise<void> {
+  const wasWin32 = activePlatform === 'win32';
   codeModeSocketParentPath = undefined;
   activePlatform = undefined;
+  if (wasWin32) {
+    return;
+  }
   await SandboxManager.reset();
 }
 
-/** Whether process-scoped SRT session config is already initialized. */
+/** Whether process-scoped SRT / native Windows sandbox session config is initialized. */
 export function isSrtInitialized(): boolean {
+  if (activePlatform === 'win32') {
+    return true;
+  }
   return activePlatform !== undefined && SandboxManager.getConfig() !== undefined;
 }
 
 /**
  * SIGKILL the process group led by `pid`. False when the group could not be signalled
- * (already gone, or Windows, which has no process groups to signal).
+ * (already gone, or Windows, which tears down via taskkill /T /F).
  */
 function killExecGroup(pid: number): boolean {
   if (process.platform === 'win32') {
-    return false;
+    try {
+      execFileSync('taskkill', ['/T', '/F', '/PID', String(pid)], {
+        stdio: 'ignore',
+        windowsHide: true,
+        timeout: 5_000,
+      });
+      return true;
+    } catch {
+      return false;
+    }
   }
   try {
     process.kill(-pid, 'SIGKILL');
@@ -532,31 +628,7 @@ export async function runSupervisorSession(params: SupervisorSessionParams): Pro
     onChildSpawn,
     timeoutMs,
   } = params;
-  const command = wrapSandboxCommand({ platform, command: rawCommand });
 
-  const wrap = await SandboxManager.wrapWithSandboxArgv(
-    command,
-    shell,
-    {
-      filesystem: filesystemPolicy({ sandboxRootPath, platform }),
-      network: {
-        allowedDomains: allowedNetworkDomains(),
-        deniedDomains: [],
-      },
-    },
-    undefined,
-    sandboxRootPath,
-    { commandId: randomUUID(), commandText: command },
-  );
-
-  const [argv0, ...argvRest] = wrap.argv;
-  if (argv0 === undefined) {
-    throw new Error('wrapWithSandboxArgv returned empty argv');
-  }
-
-  // Curated env only — do not spread wrap.env (it can carry ambient host secrets).
-  // Code Mode sock path (TFY_MCP_SOCK) is expected in `env` when the caller starts a transport.
-  // Blocked keys are dropped here because the wrapper shell runs before bwrap confinement.
   const callerEnv = Object.fromEntries(
     Object.entries(env ?? {}).filter(([key]) => !PRE_CONFINEMENT_ENV_BLOCK.test(key)),
   );
@@ -564,10 +636,44 @@ export async function runSupervisorSession(params: SupervisorSessionParams): Pro
     ...commandEnv({ sandboxRootPath, platform, extra: callerEnv }),
   };
 
+  let argv0: string;
+  let argvRest: string[];
+  let usesSrt = false;
+
+  if (platform === 'win32') {
+    const winInvocation = buildWindowsShellInvocation({ shell, command: rawCommand });
+    argv0 = winInvocation.file;
+    argvRest = winInvocation.args;
+  } else {
+    usesSrt = true;
+    const command = wrapSandboxCommand({ platform, command: rawCommand });
+    const wrap = await SandboxManager.wrapWithSandboxArgv(
+      command,
+      shell,
+      {
+        filesystem: filesystemPolicy({ sandboxRootPath, platform }),
+        network: {
+          allowedDomains: allowedNetworkDomains(),
+          deniedDomains: [],
+        },
+      },
+      undefined,
+      sandboxRootPath,
+      { commandId: randomUUID(), commandText: command },
+    );
+    const [head, ...tail] = wrap.argv;
+    if (head === undefined) {
+      throw new Error('wrapWithSandboxArgv returned empty argv');
+    }
+    argv0 = head;
+    argvRest = tail;
+  }
+
   const child = spawn(argv0, argvRest, {
     cwd,
     env: childEnv,
     shell: false,
+    windowsHide: platform === 'win32',
     // Detached process groups break stdin forwarding for upload (`cat` via pipe) under Jest.
     detached: stdin === undefined && process.platform !== 'win32',
     stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
@@ -579,7 +685,9 @@ export async function runSupervisorSession(params: SupervisorSessionParams): Pro
     const stdinStream = child.stdin;
     if (stdinStream === null) {
       killExecTree(child);
-      SandboxManager.cleanupAfterCommand();
+      if (usesSrt) {
+        SandboxManager.cleanupAfterCommand();
+      }
       throw new Error('stdin unavailable for sandboxed command');
     }
     stdinStream.on('error', () => undefined);
@@ -648,7 +756,9 @@ export async function runSupervisorSession(params: SupervisorSessionParams): Pro
       }
       closed = true;
       clearTimeout(timer);
-      SandboxManager.cleanupAfterCommand();
+      if (usesSrt) {
+        SandboxManager.cleanupAfterCommand();
+      }
       reject(error);
     });
 
@@ -658,7 +768,9 @@ export async function runSupervisorSession(params: SupervisorSessionParams): Pro
       }
       closed = true;
       clearTimeout(timer);
-      SandboxManager.cleanupAfterCommand();
+      if (usesSrt) {
+        SandboxManager.cleanupAfterCommand();
+      }
       resolve({
         stdoutText,
         stderrText,

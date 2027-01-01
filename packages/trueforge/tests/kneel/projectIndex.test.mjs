@@ -12,9 +12,11 @@ import {
   MAX_INDEXED_FILES,
   MAX_PREVIEW_CHARS,
   clearProjectIndexCache,
+  createOpenAICompatibleEmbeddingProvider,
   getProjectContext,
   getProjectDependencies,
   getProjectIndexStats,
+  registerProjectEmbeddingProvider,
   searchProject,
 } from '../../src/kneel/projectIndex.ts';
 
@@ -482,4 +484,70 @@ test('indexes past the legacy 2000-file limit and picks up incremental git edits
   assert.equal((await searchProject(repo, 'orphanTempWidget')).length, 0);
   const afterDeleteStats = await getProjectIndexStats(repo);
   assert.equal(afterDeleteStats?.fileCount, 1);
+});
+
+test('scales past 10k files without truncation and retrieves by neural embeddings with fallback', async t => {
+  assert.ok(MAX_INDEXED_FILES >= 50_000);
+  const base = mkdtempSync(path.join(tmpdir(), 'kneel-idx-neural-'));
+  t.after(() => {
+    registerProjectEmbeddingProvider(null);
+    clearProjectIndexCache();
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  // 1. Over 10,000 files stay indexed with truncated=false and accurate symbol lookup
+  const mega = path.join(base, 'mega-repo');
+  for (let i = 0; i < 10_150; i++) {
+    writeFixture(mega, `pkg_${Math.floor(i / 250)}/item_${i}.ts`, `export const symMega_${i} = ${i};\n`);
+  }
+  const megaStats = await getProjectIndexStats(mega);
+  assert.ok(megaStats);
+  assert.equal(megaStats.fileCount, 10_150);
+  assert.equal(megaStats.truncated, false);
+  const megaTail = await searchProject(mega, 'symMega_10149');
+  assert.equal(megaTail[0]?.path, 'pkg_40/item_10149.ts');
+
+  // 2. Neural embedding provider matches zero-lexical-overlap synonym queries cleanly
+  const neuralRepo = path.join(base, 'neural-repo');
+  writeFixture(neuralRepo, 'src/xylo_nebula.ts', 'export function qzxKernelDispatch() { return 42; }\n');
+  writeFixture(neuralRepo, 'src/boring_math.ts', 'export function addNumbers(a, b) { return a + b; }\n');
+
+  const fetchCalls = [];
+  const provider = createOpenAICompatibleEmbeddingProvider({
+    endpointUrl: 'https://embeddings.example.test/v1/embeddings',
+    model: 'text-embedding-test',
+    apiKey: 'test-key',
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      fetchCalls.push(body.input);
+      const data = body.input.map((text, index) => {
+        if (text.includes('xylo_nebula') || text.includes('orchestrate telemetry pipeline')) {
+          return { index, embedding: [0.98, 0.1, 0.0] };
+        }
+        return { index, embedding: [0.0, 0.99, 0.1] };
+      });
+      return new globalThis.Response(JSON.stringify({ data }), { status: 200 });
+    },
+  });
+
+  registerProjectEmbeddingProvider(provider);
+  const semanticHits = await searchProject(neuralRepo, 'orchestrate telemetry pipeline');
+  assert.equal(semanticHits[0]?.path, 'src/xylo_nebula.ts');
+  assert.ok(fetchCalls.length >= 1);
+
+  // Content-hash cache + query cache prevent redundant calls on repeat lookup
+  const callsBeforeRepeat = fetchCalls.length;
+  const repeatHits = await searchProject(neuralRepo, 'orchestrate telemetry pipeline');
+  assert.equal(repeatHits[0]?.path, 'src/xylo_nebula.ts');
+  assert.equal(fetchCalls.length, callsBeforeRepeat);
+
+  // Offline / failing embedding provider degrades cleanly to local retrieval
+  const failingProvider = createOpenAICompatibleEmbeddingProvider({
+    endpointUrl: 'https://embeddings.example.test/v1/embeddings',
+    model: 'text-embedding-test',
+    fetchImpl: async () => new globalThis.Response('upstream unavailable', { status: 503 }),
+  });
+  registerProjectEmbeddingProvider(failingProvider);
+  const fallbackHits = await searchProject(neuralRepo, 'addNumbers');
+  assert.equal(fallbackHits[0]?.path, 'src/boring_math.ts');
 });

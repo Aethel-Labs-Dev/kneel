@@ -16,9 +16,10 @@ import type {
   CodeModeTransport,
 } from '@truefoundry/trueforge-core/core';
 import { CodeModeRequestSchema, validateNoPathTraversal } from '@truefoundry/trueforge-core/core';
+import { randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, realpathSync, statSync } from 'node:fs';
 import { chmod, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/promises';
-import { createServer, type Server, type Socket } from 'node:net';
+import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { newId } from '../../../utils/id';
 import { sandboxScripts } from '../sandboxScripts.gen.js';
@@ -40,11 +41,23 @@ export function localMcpClientRemotePath(sandboxId: string): string {
 /** Install the local Code Mode MCP client into the sandbox (same layout as Sandbox.init). */
 export async function installMcpFixture(sandboxRootPath: string): Promise<{ remotePath: string }> {
   const remotePath = localMcpClientRemotePath(sandboxRootPath);
-  const binLink = join(dirname(remotePath), 'bin', 'mcp-client');
-  await mkdir(dirname(binLink), { recursive: true, mode: 0o700 });
+  const binDir = join(dirname(remotePath), 'bin');
+  const binLink = join(binDir, 'mcp-client');
+  await mkdir(binDir, { recursive: true, mode: 0o700 });
   await writeFile(remotePath, sandboxScripts.mcpClientLocal, { encoding: 'utf8', mode: 0o555 });
   await rm(binLink, { force: true });
-  await symlink(remotePath, binLink);
+  if (process.platform === 'win32') {
+    await writeFile(join(binDir, 'mcp-client.cmd'), `@echo off\r\npython "${remotePath}" %*\r\n`, {
+      encoding: 'utf8',
+    });
+  }
+  try {
+    await symlink(remotePath, binLink);
+  } catch (error) {
+    if (process.platform !== 'win32') {
+      throw error;
+    }
+  }
   return { remotePath };
 }
 
@@ -79,21 +92,47 @@ export function assertCodeModeSocketParentPath(path: string): string {
       `codeModeSocketParentPath (${real}) must be at most ${String(MAX_CODE_MODE_SOCKET_PARENT_BYTES)} bytes (got ${String(bytes)})`,
     );
   }
-  // Owner-only parent: other accounts cannot rename/replace socks under this dir.
-  chmodSync(real, CODE_MODE_SOCKET_PARENT_MODE);
-  const mode = statSync(real).mode & 0o777;
-  if (mode !== CODE_MODE_SOCKET_PARENT_MODE) {
-    throw new Error(`codeModeSocketParentPath must be mode 0700 after chmod (got 0o${mode.toString(8)})`);
+  // Owner-only parent on POSIX: other accounts cannot rename/replace socks under this dir.
+  if (process.platform !== 'win32') {
+    chmodSync(real, CODE_MODE_SOCKET_PARENT_MODE);
+    const mode = statSync(real).mode & 0o777;
+    if (mode !== CODE_MODE_SOCKET_PARENT_MODE) {
+      throw new Error(`codeModeSocketParentPath must be mode 0700 after chmod (got 0o${mode.toString(8)})`);
+    }
   }
   return real;
 }
 
 /**
- * Bind+close a ULID-named sock under `parentPath`. Surfaces ENAMETOOLONG / EINVAL
- * that the byte-length check alone can miss (sun_path, realpath).
+ * Bind+close a ULID-named sock under `parentPath` (or ephemeral 127.0.0.1 listener on win32).
+ * Surfaces ENAMETOOLONG / EINVAL that the byte-length check alone can miss (sun_path, realpath).
  */
 export async function probeCodeModeUnixSocket(parentPath: string): Promise<{ sockPath: string }> {
   const realParent = assertCodeModeSocketParentPath(parentPath);
+  if (process.platform === 'win32') {
+    const server = createServer();
+    try {
+      await new Promise<void>((resolveListen, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+          server.off('error', reject);
+          resolveListen();
+        });
+      });
+      const address = server.address() as AddressInfo | null;
+      const port = address?.port ?? 0;
+      return { sockPath: `tcp://127.0.0.1:${String(port)}` };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`listen 127.0.0.1:0: ${message}`, { cause: error });
+    } finally {
+      await new Promise<void>(resolveClose => {
+        server.close(() => {
+          resolveClose();
+        });
+      });
+    }
+  }
   const sockPath = join(realParent, newId());
   await unlink(sockPath).catch(() => undefined);
   const server = createServer();
@@ -128,6 +167,7 @@ export class CodeModeUdsTransport implements CodeModeTransport {
   private sessionPromise: Promise<{ env: Record<string, string> }> | undefined;
   private server: Server | undefined;
   private sockPath: string | undefined;
+  private loopbackToken: string | undefined;
   private dispatcher: CodeModeDispatcher | undefined;
   private cachedEnv: Record<string, string> | undefined;
 
@@ -174,6 +214,7 @@ export class CodeModeUdsTransport implements CodeModeTransport {
     const sockPath = this.sockPath;
     this.server = undefined;
     this.sockPath = undefined;
+    this.loopbackToken = undefined;
     if (server !== undefined) {
       await new Promise<void>(resolveClose => {
         server.close(() => {
@@ -181,7 +222,7 @@ export class CodeModeUdsTransport implements CodeModeTransport {
         });
       });
     }
-    if (sockPath !== undefined) {
+    if (sockPath !== undefined && !sockPath.startsWith('tcp://')) {
       await unlink(sockPath).catch(() => undefined);
     }
   }
@@ -193,6 +234,38 @@ export class CodeModeUdsTransport implements CodeModeTransport {
 
     // Re-check: caller owns the parent dir and may have removed it after construct.
     assertCodeModeSocketParentPath(this.codeModeSocketParentPath);
+
+    if (process.platform === 'win32') {
+      const server = createServer({ allowHalfOpen: true });
+      const token = randomBytes(24).toString('hex');
+      await new Promise<void>((resolveListen, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+          server.off('error', reject);
+          resolveListen();
+        });
+      });
+      const address = server.address() as AddressInfo | null;
+      const port = address?.port;
+      if (port === undefined || port <= 0) {
+        server.close();
+        throw new Error('Failed to bind local loopback port for Code Mode transport');
+      }
+      const sockPath = `tcp://127.0.0.1:${String(port)}`;
+      this.server = server;
+      this.sockPath = sockPath;
+      this.loopbackToken = token;
+      server.on('connection', socket => {
+        this.handleConnection(socket);
+      });
+      const env = {
+        TFY_MCP_SOCK: sockPath,
+        TFY_CM_TOKEN: token,
+        TFY_CM_REQUEST_TIMEOUT_SECONDS: String(params.requestTimeoutSeconds),
+      };
+      this.cachedEnv = env;
+      return { env };
+    }
 
     const sockPath = join(this.codeModeSocketParentPath, newId());
     await unlink(sockPath).catch(() => undefined);
@@ -267,7 +340,23 @@ export class CodeModeUdsTransport implements CodeModeTransport {
   private async dispatchConnection(socket: Socket, reader: JsonMessageReader): Promise<void> {
     let request: CodeModeRequest;
     try {
-      const parsed = CodeModeRequestSchema.safeParse(reader.finish());
+      const raw = reader.finish();
+      let candidate = raw;
+      if (this.loopbackToken !== undefined) {
+        if (typeof raw !== 'object' || raw === null || !('auth_token' in raw)) {
+          socket.write(encodeJsonMessage({ ok: false, error: 'Unauthorized Code Mode request', source: 'transport' }));
+          socket.end();
+          return;
+        }
+        const { auth_token: authToken, ...rest } = raw as Record<string, unknown>;
+        if (authToken !== this.loopbackToken) {
+          socket.write(encodeJsonMessage({ ok: false, error: 'Unauthorized Code Mode request', source: 'transport' }));
+          socket.end();
+          return;
+        }
+        candidate = rest;
+      }
+      const parsed = CodeModeRequestSchema.safeParse(candidate);
       if (!parsed.success) {
         const reply: CodeModeReply = {
           ok: false,

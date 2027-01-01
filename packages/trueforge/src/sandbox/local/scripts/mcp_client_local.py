@@ -77,11 +77,23 @@ def _write_message(sock: socket.socket, value: Any) -> None:
 
 def _uds_request_sync(payload: dict[str, Any]) -> Any:
     """Connect → JSON request → write-close → JSON reply (no request_id)."""
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    try:
+    sock_target = _sock_path()
+    token = os.environ.get("TFY_CM_TOKEN")
+    wire_payload = dict(payload)
+    if sock_target.startswith("tcp://"):
+        host_port = sock_target[len("tcp://") :]
+        host, _, port_str = host_port.rpartition(":")
+        if not host or not port_str.isdigit():
+            raise RuntimeError(f"Invalid TFY_MCP_SOCK TCP target: {sock_target!r}")
+        if token:
+            wire_payload["auth_token"] = token
+        sock = socket.create_connection((host, int(port_str)), timeout=_request_timeout())
+    else:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.settimeout(_request_timeout())
-        sock.connect(_sock_path())
-        _write_message(sock, payload)
+        sock.connect(sock_target)
+    try:
+        _write_message(sock, wire_payload)
         sock.shutdown(socket.SHUT_WR)
         reply = _read_message(sock)
     finally:

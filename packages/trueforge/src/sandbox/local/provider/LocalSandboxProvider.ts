@@ -44,6 +44,9 @@ import {
   SANDBOX_VENV_DIR,
   srtHostBinaryLabel,
   srtHostBinaryNames,
+  venvBinDir,
+  venvPipExecutableName,
+  venvPythonExecutableName,
   type LocalSandboxPlatform,
   type SessionResult,
   type SupervisorSessionParams,
@@ -59,9 +62,17 @@ const VENV_PIP_TIMEOUT_MS = 120_000;
 /** Same pin as the Daytona image / skill_downloader.py PEP 723 header. */
 const VENV_PYDANTIC_PIN = 'pydantic>=2.0.0,<3.0.0';
 
-/** Command names resolved via `command -v` (PATH from sandbox policy). */
-const SHELL_CANDIDATES = ['bash', 'sh'] as const;
-const PYTHON_CANDIDATES = ['python3', 'python'] as const;
+/** Command names resolved via host lookup (PATH from sandbox policy). */
+const SHELL_CANDIDATES_BY_PLATFORM: Record<LocalSandboxPlatform, readonly string[]> = {
+  darwin: ['bash', 'sh'],
+  linux: ['bash', 'sh'],
+  win32: ['powershell.exe', 'pwsh.exe', 'cmd.exe'],
+};
+const PYTHON_CANDIDATES_BY_PLATFORM: Record<LocalSandboxPlatform, readonly string[]> = {
+  darwin: ['python3', 'python'],
+  linux: ['python3', 'python'],
+  win32: ['python.exe', 'python', 'python3'],
+};
 
 export type { LocalSandboxPlatform };
 
@@ -209,10 +220,28 @@ function sessionFailDetail(session: SessionResult): string {
 }
 
 /**
- * In-sandbox upload: create parent, re-open a 0555 file from a prior init, write with
- * `/bin/cat` (jail PATH prefers Homebrew; a stale Cellar `cat` is ENOENT).
+ * In-sandbox upload: on POSIX create parent, re-open a 0555 file from a prior init, write with
+ * `/bin/cat`. On Windows use Python stdin binary write so POSIX tools are not required.
  */
-export function localSandboxUploadCommand(remotePath: string): string {
+export function localSandboxUploadCommand(
+  remotePath: string,
+  platform: LocalSandboxPlatform = 'linux',
+  pythonExe = 'python',
+): string {
+  if (platform === 'win32') {
+    const code = [
+      'import os, stat, sys',
+      'p = sys.argv[1]',
+      'd = os.path.dirname(p)',
+      'd and os.makedirs(d, exist_ok=True)',
+      'os.path.exists(p) and os.chmod(p, stat.S_IWRITE | stat.S_IREAD)',
+      'data = sys.stdin.buffer.read()',
+      'open(p, "wb").write(data)',
+    ].join('; ');
+    const quotedCode = `"${code.replace(/"/g, '\\"')}"`;
+    const quotedPath = `"${remotePath.replace(/"/g, '\\"')}"`;
+    return `"${pythonExe}" -c ${quotedCode} ${quotedPath}`;
+  }
   const parent = dirname(remotePath);
   return [
     `mkdir -p ${shellEscape(parent)}`,
@@ -261,9 +290,9 @@ export class LocalSandboxProvider implements SandboxProvider {
    * On success, returns platform/shell/python to pass into the constructor as `support`.
    */
   static async isSupported(params?: { codeModeSocketParentPath?: string }): Promise<LocalSandboxSupportResult> {
-    if (process.platform !== 'darwin' && process.platform !== 'linux') {
+    if (process.platform !== 'darwin' && process.platform !== 'linux' && process.platform !== 'win32') {
       return unsupported({
-        reason: `LocalSandboxProvider supports macOS and Linux only (got ${process.platform})`,
+        reason: `LocalSandboxProvider supports macOS, Linux, and Windows only (got ${process.platform})`,
       });
     }
     const platform: LocalSandboxPlatform = process.platform;
@@ -338,7 +367,7 @@ export class LocalSandboxProvider implements SandboxProvider {
       probeRoot = await createSandbox(await mkdtemp(join(tmpdir(), 'tfy-local-sandbox-support-')));
 
       let shell: string | undefined;
-      for (const name of SHELL_CANDIDATES) {
+      for (const name of SHELL_CANDIDATES_BY_PLATFORM[platform]) {
         const resolved = await resolveCommandOnHost({ platform, name });
         if (resolved === undefined) {
           attempts.push({ kind: 'shell', name, resolved: undefined });
@@ -363,14 +392,14 @@ export class LocalSandboxProvider implements SandboxProvider {
           platform,
           attempts,
           reason: formatLocalSandboxSupportReason({
-            summary: 'No usable shell in sandbox (bash or sh via command -v)',
+            summary: `No usable shell in sandbox (${SHELL_CANDIDATES_BY_PLATFORM[platform].join(' or ')})`,
             attempts,
           }),
         });
       }
 
       let python: string | undefined;
-      for (const name of PYTHON_CANDIDATES) {
+      for (const name of PYTHON_CANDIDATES_BY_PLATFORM[platform]) {
         const resolved = await resolveCommandOnHost({ platform, name });
         if (resolved === undefined) {
           pythonAttempts.push({ kind: 'python', name, resolved: undefined });
@@ -379,13 +408,15 @@ export class LocalSandboxProvider implements SandboxProvider {
         // Prefer the host-resolved interpreter so macOS stubs/symlinks are not
         // executed under seatbelt (xcode-select, python.org /usr/local/bin).
         const executable = (await resolvePythonExecutableOnHost({ commandPath: resolved })) ?? resolved;
+        const pythonProbeCmd =
+          platform === 'win32'
+            ? `"${executable}" -c "import sys; raise SystemExit(0 if sys.version_info[0] == 3 else 1)"`
+            : `${shellEscape(executable)} -c ${shellEscape('import sys; raise SystemExit(0 if sys.version_info[0] == 3 else 1)')}`;
         const probe = await runSupervisorSession({
           sandboxRootPath: probeRoot,
           platform,
           shell,
-          command: `${shellEscape(executable)} -c ${shellEscape(
-            'import sys; raise SystemExit(0 if sys.version_info[0] == 3 else 1)',
-          )}`,
+          command: pythonProbeCmd,
           timeoutMs: SUPPORT_PROBE_TIMEOUT_MS,
         });
         const attempt = probeAttemptFromSession({
@@ -455,8 +486,12 @@ export class LocalSandboxProvider implements SandboxProvider {
     this.logger = options.logger.child({ module: 'LocalSandboxProvider' });
   }
 
+  private quoteArg(arg: string): string {
+    return this.support.platform === 'win32' ? `"${arg.replace(/"/g, '\\"')}"` : shellEscape(arg);
+  }
+
   private pythonC(code: string, relPath: string): string {
-    return `${this.support.python} -c ${shellEscape(code)} ${shellEscape(relPath)}`;
+    return `${this.quoteArg(this.support.python)} -c ${this.quoteArg(code)} ${this.quoteArg(relPath)}`;
   }
 
   private statCommand(relPath: string): string {
@@ -611,7 +646,7 @@ export class LocalSandboxProvider implements SandboxProvider {
           sandboxRootPath,
           platform: this.support.platform,
           shell: this.support.shell,
-          command: `${shellEscape(relPython)} -m ensurepip --default-pip`,
+          command: `${this.quoteArg(relPython)} -m ensurepip --default-pip`,
           timeoutMs: VENV_PIP_TIMEOUT_MS,
         },
         run,
@@ -632,7 +667,7 @@ export class LocalSandboxProvider implements SandboxProvider {
         sandboxRootPath,
         platform: this.support.platform,
         shell: this.support.shell,
-        command: `${shellEscape(relPython)} -m pip uninstall -y pip`,
+        command: `${this.quoteArg(relPython)} -m pip uninstall -y pip`,
         timeoutMs: VENV_PIP_TIMEOUT_MS,
       },
       run,
@@ -662,9 +697,12 @@ export class LocalSandboxProvider implements SandboxProvider {
    * `.venv/bin/pip` exists; skip pydantic install when import works.
    */
   private async ensureVenv(sandboxRootPath: string, run: LiveExec): Promise<void> {
+    const binDir = venvBinDir(this.support.platform);
+    const pythonName = venvPythonExecutableName(this.support.platform);
+    const pipName = venvPipExecutableName(this.support.platform);
     const venvDir = join(sandboxRootPath, SANDBOX_VENV_DIR);
-    const venvPython = join(venvDir, 'bin', 'python');
-    const venvPip = join(venvDir, 'bin', 'pip');
+    const venvPython = join(venvDir, binDir, pythonName);
+    const venvPip = join(venvDir, binDir, pipName);
     if (!existsSync(venvPython)) {
       try {
         // No host-side pip bootstrap: it would run .pth hooks that sandbox commands can plant.
@@ -681,8 +719,8 @@ export class LocalSandboxProvider implements SandboxProvider {
       }
     }
 
-    const relPython = join(SANDBOX_VENV_DIR, 'bin', 'python');
-    const relPip = join(SANDBOX_VENV_DIR, 'bin', 'pip');
+    const relPython = join(SANDBOX_VENV_DIR, binDir, pythonName);
+    const relPip = join(SANDBOX_VENV_DIR, binDir, pipName);
 
     // Bootstrapping pip inside the sandbox keeps venv startup under SRT. Must run whenever
     // pip is missing - a --without-pip recreate can leave site-packages (pydantic) intact.
@@ -697,7 +735,7 @@ export class LocalSandboxProvider implements SandboxProvider {
         sandboxRootPath,
         platform: this.support.platform,
         shell: this.support.shell,
-        command: `${shellEscape(relPython)} -c ${shellEscape('import pydantic')}`,
+        command: `${this.quoteArg(relPython)} -c ${this.quoteArg('import pydantic')}`,
         timeoutMs: SUPPORT_PROBE_TIMEOUT_MS,
       },
       run,
@@ -714,7 +752,7 @@ export class LocalSandboxProvider implements SandboxProvider {
         sandboxRootPath,
         platform: this.support.platform,
         shell: this.support.shell,
-        command: `${shellEscape(relPip)} install --trusted-host pypi.org --trusted-host files.pythonhosted.org ${shellEscape(VENV_PYDANTIC_PIN)}`,
+        command: `${this.quoteArg(relPip)} install --trusted-host pypi.org --trusted-host files.pythonhosted.org ${this.quoteArg(VENV_PYDANTIC_PIN)}`,
         timeoutMs: VENV_PIP_TIMEOUT_MS,
       },
       run,
@@ -728,7 +766,7 @@ export class LocalSandboxProvider implements SandboxProvider {
 
   private resolveInSandboxRoot(sandboxRootPath: string, userPath: string): string {
     validateNoPathTraversal(userPath);
-    const resolved = userPath.startsWith('/') ? resolve(userPath) : resolve(sandboxRootPath, userPath);
+    const resolved = isAbsolute(userPath) ? resolve(userPath) : resolve(sandboxRootPath, userPath);
     const root = resolve(sandboxRootPath);
     if (resolved !== root && !resolved.startsWith(root + sep)) {
       throw new SandboxFileNotFoundError(userPath);
@@ -895,10 +933,15 @@ export class LocalSandboxProvider implements SandboxProvider {
   }
 
   getAdditionalInstructions(): string {
+    const confinementNote =
+      this.support.platform === 'win32'
+        ? '- Native Windows mode: commands run workspace-confined inside the sandbox directory.'
+        : '- Kernel sandbox mode: filesystem writes are restricted to the sandbox working directory.';
     return [
       'SANDBOX RULES:',
       `- Platform: ${this.support.platform}.`,
       `- Commands run under the sandbox shell: ${this.support.shell}.`,
+      confinementNote,
       '- A Python virtualenv lives at .venv. `python` and `pip` on PATH are that environment; packages you `pip install` persist in this sandbox.',
       '- uploads, skills, tool-results, and artifacts live in the sandbox working directory.',
       '- artifacts is reserved for the platform; the Agent must NOT put its own files there.',
@@ -986,7 +1029,7 @@ export class LocalSandboxProvider implements SandboxProvider {
       const remotePath = toSandboxRelativePath({ sandboxRootPath, absolutePath });
       const result = await this.runSandboxCommand({
         sandboxRootPath,
-        command: localSandboxUploadCommand(remotePath),
+        command: localSandboxUploadCommand(remotePath, this.support.platform, this.support.python),
         stdin: params.content,
         run,
       });

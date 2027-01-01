@@ -8,9 +8,9 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 
 export const MAX_CACHED_REPOS = 8;
-export const MAX_INDEXED_FILES = 10_000;
+export const MAX_INDEXED_FILES = 50_000;
 export const MAX_FILE_BYTES = 256 * 1024;
-export const MAX_INDEX_TOTAL_BYTES = 16 * 1024 * 1024;
+export const MAX_INDEX_TOTAL_BYTES = 32 * 1024 * 1024;
 export const MAX_STORED_LINES_PER_FILE = 1_500;
 export const MAX_LINE_LENGTH = 2_000;
 export const MAX_TERMS_PER_FILE = 500;
@@ -18,13 +18,15 @@ export const MAX_SYMBOLS_PER_FILE = 250;
 export const MAX_REFS_PER_FILE = 300;
 export const MAX_REF_LINES_PER_SYMBOL = 4;
 export const MAX_EMBED_DIM = 256;
+export const MAX_NEURAL_EMBED_BATCH = 64;
+export const MAX_NEURAL_EMBED_FILES = 2_500;
 export const MAX_CONTEXT_CHARS = 8_000;
 export const MAX_SEARCH_RESULTS = 25;
 export const MAX_PREVIEW_CHARS = 200;
 
 const BINARY_PROBE_BYTES = 8_192;
 const GIT_TIMEOUT_MS = 5_000;
-const GIT_MAX_BUFFER = 8 * 1024 * 1024;
+const GIT_MAX_BUFFER = 32 * 1024 * 1024;
 const RECENT_STAT_WINDOW_MS = 1_500;
 const INDEX_IO_BATCH_SIZE = 32;
 const MIN_SCORE_THRESHOLD = 0.25;
@@ -81,6 +83,16 @@ export interface DependencySnapshot {
   importedBy: string[];
 }
 
+export interface ProjectEmbeddingProvider {
+  readonly id: string;
+  readonly maxBatchSize?: number | undefined;
+  embed(texts: readonly string[]): Promise<readonly Float32Array[]>;
+}
+
+export interface ProjectSearchOptions {
+  embeddingProvider?: ProjectEmbeddingProvider | null | undefined;
+}
+
 interface ExtractedImport {
   specifier: string;
   line: number;
@@ -112,6 +124,8 @@ interface IndexedFile {
   concepts: Map<string, number>;
   docLength: number;
   embedding: Float32Array;
+  neuralEmbedding?: Float32Array | null | undefined;
+  neuralProviderId?: string | undefined;
   symbols: ProjectSymbol[];
   refs: Map<string, number[]>;
   rawImports: ExtractedImport[];
@@ -1486,6 +1500,184 @@ function cosineSimilarity(a: Float32Array, b: Float32Array): number {
   return dot;
 }
 
+const MAX_NEURAL_VECTOR_CACHE = 50_000;
+const MAX_QUERY_VECTOR_CACHE = 256;
+const neuralVectorCache = new Map<string, Float32Array>();
+const queryVectorCache = new Map<string, Float32Array>();
+let registeredEmbeddingProvider: ProjectEmbeddingProvider | null | undefined;
+
+function toNormalizedFloat32(values: readonly number[] | Float32Array): Float32Array {
+  const vec = values instanceof Float32Array ? new Float32Array(values) : Float32Array.from(values);
+  return normalizeVector(vec);
+}
+
+/** Register a process-wide neural embedding provider (or pass null to disable). */
+export function registerProjectEmbeddingProvider(provider: ProjectEmbeddingProvider | null | undefined): void {
+  registeredEmbeddingProvider = provider ?? null;
+  queryVectorCache.clear();
+}
+
+export function getProjectEmbeddingProvider(): ProjectEmbeddingProvider | null {
+  if (registeredEmbeddingProvider !== undefined) {
+    return registeredEmbeddingProvider;
+  }
+  const envUrl = process.env['KNEEL_EMBEDDING_URL']?.trim();
+  const envModel = process.env['KNEEL_EMBEDDING_MODEL']?.trim();
+  if (envUrl && envModel) {
+    const apiKey = process.env['KNEEL_EMBEDDING_API_KEY']?.trim();
+    return createOpenAICompatibleEmbeddingProvider({
+      endpointUrl: envUrl,
+      model: envModel,
+      ...(apiKey ? { apiKey } : {}),
+    });
+  }
+  return null;
+}
+
+/** Create an OpenAI-compatible `/embeddings` HTTP client for semantic repo search. */
+export function createOpenAICompatibleEmbeddingProvider(options: {
+  endpointUrl: string;
+  model: string;
+  apiKey?: string | undefined;
+  headers?: Record<string, string> | undefined;
+  maxBatchSize?: number | undefined;
+  fetchImpl?: typeof fetch | undefined;
+}): ProjectEmbeddingProvider {
+  const fetchFn = options.fetchImpl ?? fetch;
+  const maxBatch = Math.max(1, Math.min(options.maxBatchSize ?? MAX_NEURAL_EMBED_BATCH, 256));
+  return {
+    id: `openai-compat:${options.endpointUrl}:${options.model}`,
+    maxBatchSize: maxBatch,
+    async embed(texts: readonly string[]): Promise<readonly Float32Array[]> {
+      if (texts.length === 0) {
+        return [];
+      }
+      const response = await fetchFn(options.endpointUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}),
+          ...options.headers,
+        },
+        body: JSON.stringify({
+          model: options.model,
+          input: [...texts],
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`Embedding request failed with status ${String(response.status)}`);
+      }
+      const payload = (await response.json()) as {
+        data?: { index?: number; embedding?: number[] }[];
+      };
+      const items = Array.isArray(payload.data) ? payload.data : [];
+      const sorted = [...items].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+      return sorted.map(item => toNormalizedFloat32(Array.isArray(item.embedding) ? item.embedding : []));
+    },
+  };
+}
+
+function summarizeFileForEmbedding(doc: IndexedFile): string {
+  const symbolSummary = doc.symbols
+    .slice(0, 12)
+    .map(s => `${s.kind} ${s.name}`)
+    .join(', ');
+  const conceptSummary = Array.from(doc.concepts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([concept]) => concept)
+    .join(', ');
+  const termSummary = Array.from(doc.terms.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 24)
+    .map(([term]) => term)
+    .join(' ');
+  const headerLines = doc.lines ? doc.lines.slice(0, 8).join(' ').slice(0, 400) : '';
+  return [
+    `file: ${doc.relPath}`,
+    symbolSummary ? `symbols: ${symbolSummary}` : '',
+    conceptSummary ? `concepts: ${conceptSummary}` : '',
+    termSummary ? `terms: ${termSummary}` : '',
+    headerLines ? `preview: ${headerLines}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function cacheNeuralVector(key: string, vec: Float32Array): void {
+  if (neuralVectorCache.size >= MAX_NEURAL_VECTOR_CACHE) {
+    const oldest = neuralVectorCache.keys().next().value;
+    if (oldest !== undefined) {
+      neuralVectorCache.delete(oldest);
+    }
+  }
+  neuralVectorCache.set(key, vec);
+}
+
+async function ensureNeuralEmbeddingsForIndex(index: RepoIndex, provider: ProjectEmbeddingProvider): Promise<void> {
+  const pending: IndexedFile[] = [];
+  for (const doc of index.files.values()) {
+    if (doc.neuralProviderId === provider.id && doc.neuralEmbedding != null) {
+      continue;
+    }
+    const cacheKey = `${provider.id}:${doc.contentHash}`;
+    const cached = neuralVectorCache.get(cacheKey);
+    if (cached !== undefined) {
+      doc.neuralEmbedding = cached;
+      doc.neuralProviderId = provider.id;
+      continue;
+    }
+    pending.push(doc);
+  }
+  if (pending.length === 0) {
+    return;
+  }
+  // Embed highest-priority files first so massive monorepos stay fast on cold queries.
+  pending.sort((a, b) => b.priority - a.priority || a.relPath.localeCompare(b.relPath));
+  const capped = pending.slice(0, MAX_NEURAL_EMBED_FILES);
+  const batchSize = Math.max(1, Math.min(provider.maxBatchSize ?? MAX_NEURAL_EMBED_BATCH, 256));
+  for (let i = 0; i < capped.length; i += batchSize) {
+    const slice = capped.slice(i, i + batchSize);
+    const inputs = slice.map(summarizeFileForEmbedding);
+    const vectors = await provider.embed(inputs);
+    for (let j = 0; j < slice.length; j++) {
+      const doc = slice[j];
+      const vec = vectors[j];
+      if (!doc || !vec || vec.length === 0) {
+        continue;
+      }
+      const normalized = normalizeVector(new Float32Array(vec));
+      doc.neuralEmbedding = normalized;
+      doc.neuralProviderId = provider.id;
+      cacheNeuralVector(`${provider.id}:${doc.contentHash}`, normalized);
+    }
+  }
+}
+
+async function resolveQueryNeuralEmbedding(
+  query: string,
+  provider: ProjectEmbeddingProvider,
+): Promise<Float32Array | null> {
+  const cacheKey = `${provider.id}:${query.trim()}`;
+  const cached = queryVectorCache.get(cacheKey);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const [rawVec] = await provider.embed([query]);
+  if (!rawVec || rawVec.length === 0) {
+    return null;
+  }
+  const normalized = normalizeVector(new Float32Array(rawVec));
+  if (queryVectorCache.size >= MAX_QUERY_VECTOR_CACHE) {
+    const oldest = queryVectorCache.keys().next().value;
+    if (oldest !== undefined) {
+      queryVectorCache.delete(oldest);
+    }
+  }
+  queryVectorCache.set(cacheKey, normalized);
+  return normalized;
+}
+
 function buildEmbedding(
   terms: Map<string, number>,
   concepts: Map<string, number>,
@@ -2610,7 +2802,7 @@ async function discoverWalkCandidates(
 
   const stack: string[] = [''];
   let visitedDirs = 0;
-  const maxDirs = 20_000;
+  const maxDirs = 100_000;
 
   while (stack.length > 0 && visitedDirs < maxDirs && candidates.length < MAX_INDEXED_FILES * 3) {
     const relDir = stack.pop();
@@ -3312,7 +3504,12 @@ function parseQuery(rawQuery: string): ParsedQuery {
   };
 }
 
-function scoreDocuments(index: RepoIndex, parsed: ParsedQuery): RankedFile[] {
+function scoreDocuments(
+  index: RepoIndex,
+  parsed: ParsedQuery,
+  queryNeuralEmbedding: Float32Array | null = null,
+  neuralProviderId: string | null = null,
+): RankedFile[] {
   const numDocs = index.files.size;
   if (numDocs === 0) {
     return [];
@@ -3481,7 +3678,14 @@ function scoreDocuments(index: RepoIndex, parsed: ParsedQuery): RankedFile[] {
 
     const embCos = Math.max(0, cosineSimilarity(parsed.embedding, doc.embedding));
     const embeddingScore = embCos > 0.14 ? (embCos - 0.1) * 5.0 : 0;
-    const semanticScore = conceptScore + embeddingScore;
+    const neuralCos =
+      queryNeuralEmbedding !== null &&
+      doc.neuralEmbedding != null &&
+      (neuralProviderId === null || doc.neuralProviderId === neuralProviderId)
+        ? Math.max(0, cosineSimilarity(queryNeuralEmbedding, doc.neuralEmbedding))
+        : 0;
+    const neuralScore = neuralCos > 0.25 ? (neuralCos - 0.2) * 14.0 : 0;
+    const semanticScore = conceptScore + embeddingScore + neuralScore;
 
     // Require a meaningful signal to avoid surfacing pure noise.
     const isCompoundIdentifier =
@@ -3489,7 +3693,8 @@ function scoreDocuments(index: RepoIndex, parsed: ParsedQuery): RankedFile[] {
       parsed.identifiers.length === 1 &&
       (/[a-z0-9][A-Z]/.test(parsed.raw) || parsed.raw.includes('_'));
     const hasHardSignal = lexicalScore > 0 || symbolScore > 0 || pathScore > 0 || phraseMatched;
-    const hasSemanticSignal = isCompoundIdentifier ? embCos >= 0.42 : matchedConcepts.size > 0 || embCos >= 0.24;
+    const hasSemanticSignal =
+      (isCompoundIdentifier ? embCos >= 0.42 : matchedConcepts.size > 0 || embCos >= 0.24) || neuralCos >= 0.35;
     if (!hasHardSignal && !hasSemanticSignal) {
       continue;
     }
@@ -3791,7 +3996,29 @@ async function searchTruncatedGitFallback(
   return out;
 }
 
-export async function searchProject(root: string, query: string): Promise<ProjectSearchResult[]> {
+async function computeQueryNeuralState(
+  index: RepoIndex,
+  query: string,
+  options?: ProjectSearchOptions,
+): Promise<{ queryNeuralEmbedding: Float32Array | null; neuralProviderId: string | null }> {
+  const provider = options?.embeddingProvider === undefined ? getProjectEmbeddingProvider() : options.embeddingProvider;
+  if (!provider) {
+    return { queryNeuralEmbedding: null, neuralProviderId: null };
+  }
+  try {
+    await ensureNeuralEmbeddingsForIndex(index, provider);
+    const queryNeuralEmbedding = await resolveQueryNeuralEmbedding(query, provider);
+    return { queryNeuralEmbedding, neuralProviderId: provider.id };
+  } catch {
+    return { queryNeuralEmbedding: null, neuralProviderId: null };
+  }
+}
+
+export async function searchProject(
+  root: string,
+  query: string,
+  options?: ProjectSearchOptions,
+): Promise<ProjectSearchResult[]> {
   if (typeof query !== 'string' || query.trim().length === 0) {
     return [];
   }
@@ -3800,7 +4027,8 @@ export async function searchProject(root: string, query: string): Promise<Projec
     return [];
   }
   const parsed = parseQuery(query);
-  const ranked = scoreDocuments(index, parsed);
+  const { queryNeuralEmbedding, neuralProviderId } = await computeQueryNeuralState(index, query, options);
+  const ranked = scoreDocuments(index, parsed, queryNeuralEmbedding, neuralProviderId);
   const results: ProjectSearchResult[] = [];
 
   for (const item of ranked) {
@@ -3838,7 +4066,7 @@ export async function searchProject(root: string, query: string): Promise<Projec
   return results;
 }
 
-export async function getProjectContext(root: string, query: string): Promise<string> {
+export async function getProjectContext(root: string, query: string, options?: ProjectSearchOptions): Promise<string> {
   const index = await refreshProjectIndex(root);
   if (!index) {
     return 'Project context unavailable: root directory not found.';
@@ -3897,7 +4125,8 @@ export async function getProjectContext(root: string, query: string): Promise<st
   }
 
   const parsed = parseQuery(trimmedQuery);
-  const ranked = scoreDocuments(index, parsed);
+  const { queryNeuralEmbedding, neuralProviderId } = await computeQueryNeuralState(index, trimmedQuery, options);
+  const ranked = scoreDocuments(index, parsed, queryNeuralEmbedding, neuralProviderId);
   if (ranked.length === 0) {
     return appendBounded(out, 'No strong matches found for query.', MAX_CONTEXT_CHARS).text;
   }
